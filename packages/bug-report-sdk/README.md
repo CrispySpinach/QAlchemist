@@ -1,0 +1,74 @@
+# @qalchemist/bug-report
+
+Floating **Report Bug** widget for web apps whose owners run a Premium QAlchemist project.
+Zero dependencies, framework-agnostic (vanilla TS, Shadow DOM–isolated styles), ESM + TypeScript declarations.
+
+## Install
+
+```bash
+npm install @qalchemist/bug-report
+```
+
+## Usage
+
+```ts
+import { createQAlchemistWidget } from '@qalchemist/bug-report'
+
+const widget = createQAlchemistWidget({
+  projectKey: import.meta.env.VITE_QALCHEMIST_PROJECT_KEY, // public key — NOT a secret
+  apiBaseUrl: import.meta.env.VITE_QALCHEMIST_API_URL,     // e.g. https://api.qalchemist.app
+})
+
+// When your app unmounts:
+widget.destroy()
+```
+
+## API
+
+### `createQAlchemistWidget(config: WidgetConfig): WidgetHandle`
+
+| Config field | Type | Default | Notes |
+|---|---|---|---|
+| `projectKey` | `string` | — (required) | Public project key from the QAlchemist dashboard (Billing & integrations → rotate key). Identifies the project; grants no read access. |
+| `apiBaseUrl` | `string` | `https://api.qalchemist.app` | Backend base URL. |
+| `buttonLabel` | `string` | `"Report Bug"` | Floating button text. |
+
+### `WidgetHandle`
+
+- `destroy()` — removes the button and any open form from the DOM. Idempotent; submissions in flight are simply discarded from the UI.
+
+## What is collected
+
+Only what the reporter explicitly types or attaches, plus this allowlisted metadata:
+
+- `page_url` — URL of the page when submitting
+- `timestamp` — submission time (ISO)
+- `browser` — `navigator.userAgent`
+- `viewport` — window size (`WxH`)
+
+No DOM snapshots, cookies, localStorage, session replay, network capture, console logs, or automatic screenshots. Nothing is sent before the reporter presses **Submit**. The form shows this disclosure before sending.
+
+## Backend contract
+
+Reports POST to `POST {apiBaseUrl}/api/public/widget/reports` as `multipart/form-data`:
+
+- header `x-qalchemist-key: <projectKey>`
+- field `payload` — JSON `{ title, description, client_metadata }` (metadata filtered to the allowlist)
+- field `screenshot` — optional PNG/JPEG/WebP ≤ 10 MB
+
+The backend validates the key hash, Origin allowlist, Premium entitlement, and rate limit, and stores the report with `source_type: "widget"`.
+
+## Domain allowlist (project owner)
+
+In the QAlchemist dashboard: rotate the widget key, add your app's domains, and enable the integration
+(Premium required). Requests from non-allowlisted origins are rejected by the backend.
+
+## Development (monorepo)
+
+```bash
+npm run build --workspace @qalchemist/bug-report   # tsup (ESM) + tsc declarations → dist/
+npm run typecheck --workspace @qalchemist/bug-report
+npm test --workspace @qalchemist/bug-report        # vitest + jsdom
+```
+
+`private: true` — not published to npm without an explicit decision.

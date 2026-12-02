@@ -1,0 +1,56 @@
+# QAlchemist backend
+
+## Local development
+
+1. Copy `.env.example` to `.env` and set a local PostgreSQL `DATABASE_URL` plus a random `SESSION_SECRET` of at least 32 characters.
+2. Run `npm run migrate --workspace @qalchemist/backend`.
+3. Run `npm run dev --workspace @qalchemist/backend`.
+
+The API uses an HTTP-only `qalchemist_session` cookie. It does not place authentication tokens in localStorage.
+
+## AI analysis provider configuration
+
+Set `AI_PROVIDER=gemini` and provide `GEMINI_API_KEY` on the backend to enable the Gemini adapter. `GEMINI_FREEMIUM_MODEL` and `GEMINI_PREMIUM_MODEL` configure model selection; client-supplied model identifiers are not used. Provider output is validated against the internal Zod schema, and provider errors are normalized without returning upstream details. No report evidence is sent until an analysis request invokes the service.
+
+`AI_PROVIDER=fake` registers a deterministic offline provider for tests and local development without a Gemini key; it is never used in production configuration.
+
+## Plans, entitlement, and quota
+
+- Single source of truth for plan codes, quota limits (Freemium 10, Premium 100), and the UTC monthly period: `src/modules/plans-usage/plans.config.ts`.
+- `entitlement.service.ts` resolves the effective plan: Premium only when an `active` subscription exists with `expires_at` in the future; otherwise Freemium. Expired Premium keeps all stored reports/results.
+- `quota.service.ts` implements:
+  - `getUsageSummary` for `GET /api/usage` (`plan`, `used`, `limit`, `remaining`, `period_start`, `period_end` — UTC ISO timestamps).
+  - `reserveQuotaOrThrow`, which runs inside a transaction with a `pg_advisory_xact_lock` per user, counts charged records plus in-flight `processing` analyses against the effective limit, and throws `QUOTA_EXCEEDED` (403, with `plan`, `used`, `limit`, `period_start`, `period_end`, `reset_at` details) before the AI provider is called.
+  - `chargeQuota`, which inserts into `ai_usage_records` only after the analysis is flipped to `completed`, in the same transaction. `ai_usage_records.ai_analysis_id` is UNIQUE with `ON CONFLICT DO NOTHING`, so one analysis can never be charged twice.
+- `POST /api/bug-reports/:reportId/analyze` is idempotent: the `Idempotency-Key` header (or a key derived from the report ID) maps to `ai_analyses.idempotency_key` (UNIQUE); a repeated request returns the original analysis without a second charge.
+- Quota is charged per account (project owner), never per browser or device; widget report submission does not consume quota. Client-sent plan/quota values are ignored.
+
+Implemented routes include health, auth, projects, bug reports, evidence upload, analysis (`POST /api/bug-reports/:reportId/analyze`, `GET /api/ai-analyses/:analysisId`), plans/usage (`GET /api/usage`, `GET /api/plans`), and billing (`POST /api/billing/checkout`, `GET /api/billing/status`, `POST /api/webhooks/payment`). All AGENT.md routes are now registered.
+
+## Billing / Midtrans Snap (sandbox)
+
+Configuration (backend env only — the server key never reaches the browser):
+
+```env
+MIDTRANS_MODE=sandbox
+MIDTRANS_SERVER_KEY=SB-Mid-server-...   # from Midtrans Sandbox dashboard
+MIDTRANS_CLIENT_KEY=SB-Mid-client-...   # used by Snap.js on the frontend
+MIDTRANS_IS_PRODUCTION=false
+PREMIUM_PRICE_IDR=                      # empty until pricing is decided; checkout refuses while unset
+PREMIUM_DURATION_DAYS=30
+```
+
+Flow: `POST /api/billing/checkout` (session auth) creates a `pending` `payment_transactions` row with a unique `order_id`, requests a Snap token (`POST https://app.sandbox.midtrans.com/snap/v1/transactions`, Basic auth `base64(SERVER_KEY:)`), and returns `{ token, redirect_url, client_key, order_id }`. The frontend opens Snap with the client key + token. Premium is granted ONLY by a verified server-to-server notification to `POST /api/webhooks/payment`:
+
+1. Signature check: `SHA512(order_id + status_code + gross_amount + SERVER_KEY)` (gross_amount hashed exactly as received, e.g. `"50000.00"`); invalid → `rejected`, nothing stored.
+2. Unknown order_id → `ignored`. Amount/currency mismatch with the pending transaction → `rejected`.
+3. Event fingerprint (`order_id|status_code|gross_amount|transaction_status`, UNIQUE) makes replays `duplicate` no-ops; a per-order advisory lock serializes concurrent deliveries.
+4. `capture`/`settlement` (+ `fraud_status: accept`) marks the transaction `paid` and creates/extends the Premium subscription for `PREMIUM_DURATION_DAYS`. `deny`/`expire`/`cancel` only mark the transaction; `pending` changes nothing.
+
+Frontend redirect / Snap `onSuccess` never grants entitlement. The webhook endpoint deliberately has no session auth — Midtrans has no cookie; authenticity is the signature.
+
+Local webhook testing: expose the backend with `npx localtunnel --port 3000` (or ngrok) and set the HTTPS URL as the payment notification URL in the Midtrans Sandbox dashboard (Settings → Configuration), e.g. `https://<tunnel>/api/webhooks/payment`.
+
+## Tests
+
+`npm test` requires a local PostgreSQL matching `tests/setup.ts` (`postgres://postgres:***@localhost:5432/qalchemist`). The quota suite (`tests/quota.test.ts`) covers the freemium limit, `QUOTA_EXCEEDED`, failed/invalid analyses not consuming quota, retry idempotency, concurrent requests, UTC period scoping, and expired-Premium fallback. The billing suite (`tests/billing.test.ts`) covers checkout pending/token, paid activation, non-paid statuses, invalid signature, amount mismatch, duplicate events, redirect-without-webhook, and expired-subscription fallback.

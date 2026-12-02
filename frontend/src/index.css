@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #0b0d12;
+  --color-panel: #12141c;
+  --color-edge: #232735;
+  --color-fog: #9aa3b5;
+  --color-mint: #5eead4;
+  --color-amber: #fbbf24;
+  --font-mono: ui-monospace, 'JetBrains Mono', Consolas, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-ink text-slate-200 antialiased;
+}

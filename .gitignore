@@ -1,0 +1,13 @@
+node_modules/
+backend/dist/
+backend/storage/
+backend/.env
+coverage/
+graphify-out/
+
+*.md
+*.svg
+*.png
+
+!README.md
+!CHANGELOG.md
