@@ -1,0 +1,64 @@
+name: qalchemist
+
+# Local stack. Requires SESSION_SECRET (>=32 chars) in .env or the shell.
+# backend/.env, when present, is layered underneath the explicit values below.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-qalchemist}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qalchemist}
+      POSTGRES_DB: ${POSTGRES_DB:-qalchemist}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      target: backend
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}   # 'production' sets Secure cookies - only behind HTTPS
+      PORT: "3000"
+      DATABASE_URL: postgres://${POSTGRES_USER:-qalchemist}:${POSTGRES_PASSWORD:-qalchemist}@db:5432/${POSTGRES_DB:-qalchemist}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET (>=32 chars) in .env}
+      AI_PROVIDER: ${AI_PROVIDER:-fake}   # 'gemini' needs GEMINI_API_KEY
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/backend/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      target: frontend-serve
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  uploads:
