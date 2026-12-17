@@ -17,6 +17,7 @@ Set `AI_PROVIDER=gemini` and provide `GEMINI_API_KEY` on the backend to enable t
 ## Plans, entitlement, and quota
 
 - Single source of truth for plan codes, quota limits (Freemium 10, Premium 100), and the UTC monthly period: `src/modules/plans-usage/plans.config.ts`.
+- `GET /api/plans` is public and returns each plan's `quota_limit`, `widget_enabled`, plus the configured Premium price (`price_amount`, `currency`, `duration_days`, `price_configured`) read from `PREMIUM_PRICE_IDR` / `PREMIUM_DURATION_DAYS`, so the landing page and dashboard never hardcode a price.
 - `entitlement.service.ts` resolves the effective plan: Premium only when an `active` subscription exists with `expires_at` in the future; otherwise Freemium. Expired Premium keeps all stored reports/results.
 - `quota.service.ts` implements:
   - `getUsageSummary` for `GET /api/usage` (`plan`, `used`, `limit`, `remaining`, `period_start`, `period_end` — UTC ISO timestamps).
@@ -33,12 +34,15 @@ Configuration (backend env only — the server key never reaches the browser):
 
 ```env
 MIDTRANS_MODE=sandbox
-MIDTRANS_SERVER_KEY=SB-Mid-server-...   # from Midtrans Sandbox dashboard
+MIDTRANS_SERVER_KEY=SB-Mid-server-...   # from Midtrans Sandbox dashboard (needs Snap Checkout: Write permission)
 MIDTRANS_CLIENT_KEY=SB-Mid-client-...   # used by Snap.js on the frontend
+MIDTRANS_SIGNATURE_SECRET_KEY=  # optional; set when the dashboard shows a Signature Secret Key different from the Server Key
 MIDTRANS_IS_PRODUCTION=false
 PREMIUM_PRICE_IDR=                      # empty until pricing is decided; checkout refuses while unset
 PREMIUM_DURATION_DAYS=30
 ```
+
+Midtrans keys created or rotated after 28 Oct 2026 carry per-product permissions: the Server Key used for `POST /snap/v1/transactions` must have **Snap Checkout = Write** (otherwise Midtrans answers `403 Access denied`), and webhook signatures are computed with the **Signature Secret Key** from Settings → Access Keys. If `MIDTRANS_SIGNATURE_SECRET_KEY` is empty, the Server Key is used (legacy accounts). `GET /api/billing/status` and `POST /api/billing/checkout` return `midtrans_environment` + `snap_js_url` so the frontend never hardcodes sandbox vs production.
 
 Flow: `POST /api/billing/checkout` (session auth) creates a `pending` `payment_transactions` row with a unique `order_id`, requests a Snap token (`POST https://app.sandbox.midtrans.com/snap/v1/transactions`, Basic auth `base64(SERVER_KEY:)`), and returns `{ token, redirect_url, client_key, order_id }`. The frontend opens Snap with the client key + token. Premium is granted ONLY by a verified server-to-server notification to `POST /api/webhooks/payment`:
 

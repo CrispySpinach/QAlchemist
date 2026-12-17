@@ -55,6 +55,10 @@ export interface Usage {
   plan: string; used: number; limit: number; remaining: number
   period_start: string; period_end: string
 }
+export interface PlanInfo {
+  code: 'FREEMIUM' | 'PREMIUM'; display_name: string; quota_limit: number; quota_period: string; widget_enabled: boolean
+  price_amount: number | null; currency: string | null; duration_days: number | null; price_configured: boolean
+}
 export interface IdempotencyHeaders { 'Idempotency-Key': string }
 
 export const apiClient = {
@@ -91,9 +95,10 @@ export const apiClient = {
   exportUrl: (reportId: string) => `${BASE}/api/bug-reports/${reportId}/export`,
 
   usage: () => api<Usage>('/api/usage'),
+  plans: () => api<{ plans: PlanInfo[] }>('/api/plans'),
 
   billingCheckout: () =>
-    api<{ token: string; redirect_url: string; client_key: string; order_id: string; amount: number; currency: string }>('/api/billing/checkout', { method: 'POST', body: JSON.stringify({}) }),
+    api<{ token: string; redirect_url: string; client_key: string; order_id: string; amount: number; currency: string; midtrans_environment: 'sandbox' | 'production'; snap_js_url: string }>('/api/billing/checkout', { method: 'POST', body: JSON.stringify({}) }),
   billingStatus: () => api<{
     plan: string
     subscription_status: 'active' | 'expired' | 'none'
@@ -102,5 +107,7 @@ export const apiClient = {
     price_configured: boolean
     price_amount: number | null
     currency: string | null
+    midtrans_environment: 'sandbox' | 'production'
+    snap_js_url: string
   }>('/api/billing/status'),
 }

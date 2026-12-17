@@ -17,7 +17,11 @@ const schema = z.object({
   MIDTRANS_MODE: z.enum(['sandbox', 'production']).default('sandbox'),
   MIDTRANS_SERVER_KEY: z.string().default(''),
   MIDTRANS_CLIENT_KEY: z.string().default(''),
-  MIDTRANS_IS_PRODUCTION: z.coerce.boolean().default(false),
+  // Midtrans accounts created/rotated after 28 Oct 2026 sign webhooks with a separate Signature Secret Key;
+  // empty means legacy accounts where the Server Key is also the signature secret.
+  MIDTRANS_SIGNATURE_SECRET_KEY: z.string().default(''),
+  // z.coerce.boolean() treats the string "false" as true; parse the literal explicitly.
+  MIDTRANS_IS_PRODUCTION: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   PREMIUM_PRICE_IDR: z.string().default(''),
   PREMIUM_DURATION_DAYS: z.coerce.number().int().positive().default(30),
 });

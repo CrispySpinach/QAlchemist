@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { pool, query, withTransaction, type Queryable } from '../../database/db.js';
 import { AppError } from '../../middleware/errors.js';
 import { loadConfig } from '../../config/env.js';
-import { createPaymentProvider, type PaymentProvider } from '../../integrations/payment-provider/midtrans-snap.provider.js';
+import { createPaymentProvider, midtransEnvironment, snapJsUrl, type PaymentProvider } from '../../integrations/payment-provider/midtrans-snap.provider.js';
 import { getPlanDefinition } from '../plans-usage/plans.config.js';
 
 export interface BillingStatus {
@@ -13,12 +13,14 @@ export interface BillingStatus {
   price_configured: boolean;
   price_amount: number | null;
   currency: string | null;
+  midtrans_environment: 'sandbox' | 'production';
+  snap_js_url: string;
 }
 
 const db: Queryable = pool;
 
 /** Premium price is server configuration only; empty/unset means not yet decided. */
-function premiumPrice(): { amount: number; currency: string } | null {
+export function premiumPrice(): { amount: number; currency: string } | null {
   const config = loadConfig();
   const raw = config.PREMIUM_PRICE_IDR.trim();
   if (!raw) return null;
@@ -42,6 +44,7 @@ export async function getBillingStatus(userId: string): Promise<BillingStatus> {
     [userId],
   );
   const price = premiumPrice();
+  const environment = midtransEnvironment(loadConfig());
   return {
     plan: effective === 'active' ? 'PREMIUM' : 'FREEMIUM',
     subscription_status: effective === 'active' ? 'active' : row ? 'expired' : 'none',
@@ -52,6 +55,8 @@ export async function getBillingStatus(userId: string): Promise<BillingStatus> {
     price_configured: price !== null,
     price_amount: price?.amount ?? null,
     currency: price?.currency ?? null,
+    midtrans_environment: environment,
+    snap_js_url: snapJsUrl(environment),
   };
 }
 
@@ -66,7 +71,10 @@ export async function createCheckout(userId: string, userEmail: string, provider
   if (!price) throw new AppError(503, 'PRICE_NOT_CONFIGURED', 'Premium pricing has not been configured yet');
 
   const config = loadConfig();
-  const orderId = `qalchemist-premium-${crypto.randomUUID()}`;
+  if (!config.MIDTRANS_SERVER_KEY) throw new AppError(503, 'PAYMENT_NOT_CONFIGURED', 'Payment gateway has not been configured');
+  const environment = midtransEnvironment(config);
+  // Midtrans caps order_id at 50 chars; "qalchemist-" + UUID = 47.
+  const orderId = `qalchemist-${crypto.randomUUID()}`;
   const transaction = await query<{ id: string }>(
     `INSERT INTO payment_transactions (user_id, provider_order_id, amount, currency, status)
      VALUES ($1, $2, $3, $4, 'pending') RETURNING id`,
@@ -74,11 +82,29 @@ export async function createCheckout(userId: string, userEmail: string, provider
   );
   const transactionId = transaction.rows[0].id;
 
-  const snap = await provider.createTransaction({ order_id: orderId, gross_amount: price.amount, customer_email: userEmail });
+  let snap;
+  try {
+    snap = await provider.createTransaction({ order_id: orderId, gross_amount: price.amount, customer_email: userEmail });
+  } catch {
+    // Provider errors are normalized; the pending row is closed so it cannot be mistaken for a payable order.
+    await query(`UPDATE payment_transactions SET status = 'failed' WHERE id = $1 AND status = 'pending'`, [transactionId]);
+    throw new AppError(502, 'PAYMENT_PROVIDER_ERROR', 'Payment provider request failed');
+  }
 
   const checkoutUrl = `${snap.redirect_url}${snap.redirect_url.includes('?') ? '&' : '?'}order_id=${encodeURIComponent(orderId)}`;
   await query('UPDATE payment_transactions SET checkout_url = $2 WHERE id = $1', [transactionId, snap.redirect_url]);
-  return { token: snap.token, redirect_url: snap.redirect_url, order_id: orderId, client_key: config.MIDTRANS_CLIENT_KEY, amount: price.amount, currency: price.currency, transaction_id: transactionId, checkout_url: checkoutUrl };
+  return {
+    token: snap.token,
+    redirect_url: snap.redirect_url,
+    order_id: orderId,
+    client_key: config.MIDTRANS_CLIENT_KEY,
+    amount: price.amount,
+    currency: price.currency,
+    transaction_id: transactionId,
+    checkout_url: checkoutUrl,
+    midtrans_environment: environment,
+    snap_js_url: snapJsUrl(environment),
+  };
 }
 
 /** Midtrans transaction_status values that mean money moved and the payment is final. */
@@ -136,7 +162,17 @@ export async function processNotification(
     }
 
     if (PAID_STATUSES.has(notification.transaction_status) && (notification.fraud_status ?? 'accept') === 'accept') {
-      await client.query(`UPDATE payment_transactions SET status = 'paid', provider_transaction_id = $2, paid_at = now() WHERE id = $1 AND status = 'pending'`, [tx.id, notification.transaction_id ?? null]);
+      // Only the event that flips the order pending -> paid grants Premium once; a later
+      // capture/settlement notification for the same order must not extend it again.
+      const paid = await client.query<{ id: string }>(
+        `UPDATE payment_transactions SET status = 'paid', provider_transaction_id = $2, paid_at = now()
+         WHERE id = $1 AND status = 'pending' RETURNING id`,
+        [tx.id, notification.transaction_id ?? null],
+      );
+      if (!paid.rows[0]) {
+        await client.query(`UPDATE payment_webhook_events SET processing_status = 'processed' WHERE id = $1`, [event.rows[0].id]);
+        return { outcome: 'duplicate' as const };
+      }
 
       // Idempotent subscription: extend only from an inactive/absent subscription.
       const existing = await client.query<{ id: string; expires_at: Date | null }>(
@@ -145,17 +181,22 @@ export async function processNotification(
       );
       const config = loadConfig();
       const durationMs = config.PREMIUM_DURATION_DAYS * 24 * 60 * 60 * 1000;
+      let subscriptionId: string;
       if (existing.rows[0] && existing.rows[0].expires_at && existing.rows[0].expires_at > new Date()) {
         // A genuinely new paid order extends an active subscription from its expiry.
-        await client.query(`UPDATE subscriptions SET expires_at = $2 WHERE id = $1`, [existing.rows[0].id, new Date(existing.rows[0].expires_at.getTime() + durationMs)]);
+        subscriptionId = existing.rows[0].id;
+        await client.query(`UPDATE subscriptions SET expires_at = $2 WHERE id = $1`, [subscriptionId, new Date(existing.rows[0].expires_at.getTime() + durationMs)]);
       } else if (existing.rows[0]) {
-        await client.query(`UPDATE subscriptions SET status = 'active', started_at = now(), expires_at = $2 WHERE id = $1`, [existing.rows[0].id, new Date(Date.now() + durationMs)]);
+        subscriptionId = existing.rows[0].id;
+        await client.query(`UPDATE subscriptions SET status = 'active', started_at = now(), expires_at = $2 WHERE id = $1`, [subscriptionId, new Date(Date.now() + durationMs)]);
       } else {
-        await client.query(
-          `INSERT INTO subscriptions (user_id, plan_code, status, started_at, expires_at) VALUES ($1, 'PREMIUM', 'active', now(), $2)`,
+        const inserted = await client.query<{ id: string }>(
+          `INSERT INTO subscriptions (user_id, plan_code, status, started_at, expires_at) VALUES ($1, 'PREMIUM', 'active', now(), $2) RETURNING id`,
           [tx.user_id, new Date(Date.now() + durationMs)],
         );
+        subscriptionId = inserted.rows[0].id;
       }
+      await client.query(`UPDATE payment_transactions SET subscription_id = $2 WHERE id = $1`, [tx.id, subscriptionId]);
       await client.query(`UPDATE payment_webhook_events SET processing_status = 'processed' WHERE id = $1`, [event.rows[0].id]);
       return { outcome: 'paid' as const };
     }

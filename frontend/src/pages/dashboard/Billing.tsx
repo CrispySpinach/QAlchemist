@@ -5,19 +5,21 @@ import { Button, Card, ErrorNote, Loading } from '../../components/dashboard/ui'
 
 type BillingStatus = Awaited<ReturnType<typeof apiClient.billingStatus>>
 
-/** Loads Snap.js and opens the hosted checkout popup with the backend's token. */
-function openSnap(token: string, clientKey: string, onDone: () => void) {
+/** Loads Snap.js (URL chosen by backend environment) and opens the hosted checkout popup. */
+function openSnap(opts: { token: string; clientKey: string; snapJsUrl: string; redirectUrl: string; onDone: () => void }) {
+  const fallback = () => window.location.assign(opts.redirectUrl)
   const open = () => {
-    const snap = (window as unknown as { snap?: { pay: (t: string, opts?: Record<string, unknown>) => void } }).snap
-    if (!snap) return
+    const snap = (window as unknown as { snap?: { pay: (t: string, o?: Record<string, unknown>) => void } }).snap
+    if (!snap) { fallback(); return }
     // onSuccess only refreshes the status display — entitlement changes come from the webhook alone.
-    snap.pay(token, { onSuccess: onDone, onPending: onDone, onError: onDone, onClose: onDone })
+    snap.pay(opts.token, { onSuccess: opts.onDone, onPending: opts.onDone, onError: opts.onDone, onClose: opts.onDone })
   }
   if ((window as unknown as { snap?: unknown }).snap) { open(); return }
   const script = document.createElement('script')
-  script.src = 'https://app.sandbox.midtrans.com/snap/snap.js'
-  script.setAttribute('data-client-key', clientKey)
+  script.src = opts.snapJsUrl
+  script.setAttribute('data-client-key', opts.clientKey)
   script.onload = open
+  script.onerror = fallback
   document.body.appendChild(script)
 }
 
@@ -39,7 +41,13 @@ export default function Billing() {
     try {
       const checkout = await apiClient.billingCheckout()
       // Hosted checkout: open Snap popup; fall back to the backend redirect URL.
-      try { openSnap(checkout.token, checkout.client_key, () => void load()) } catch { window.location.assign(checkout.redirect_url) }
+      openSnap({
+        token: checkout.token,
+        clientKey: checkout.client_key,
+        snapJsUrl: checkout.snap_js_url,
+        redirectUrl: checkout.redirect_url,
+        onDone: () => void load(),
+      })
       // Re-fetch regardless — the webhook may already have landed.
       setTimeout(() => void load(), 3000)
     } catch (err) {
@@ -77,7 +85,7 @@ export default function Billing() {
           </div>
           {status.price_configured ? (
             <p className="mt-3 font-mono text-[11px] text-label">
-              {status.price_amount} {status.currency} / {status.currency === 'IDR' ? 'month' : 'period'} — checkout via Midtrans Snap (sandbox)
+              {status.price_amount?.toLocaleString('id-ID')} {status.currency} / {status.currency === 'IDR' ? 'month' : 'period'} — checkout via Midtrans Snap ({status.midtrans_environment})
             </p>
           ) : (
             <p className="mt-3 text-sm text-red-800">Harga belum dikonfigurasi — checkout belum tersedia.</p>

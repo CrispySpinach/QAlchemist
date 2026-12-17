@@ -30,6 +30,7 @@ export class MidtransSnapProvider implements PaymentProvider {
 
   private readonly baseUrl: string;
   private readonly secret: string;
+  private readonly signatureSecret: string;
   private readonly fetchImpl: typeof fetch;
 
   constructor(
@@ -37,6 +38,7 @@ export class MidtransSnapProvider implements PaymentProvider {
       mode?: string;
       isProduction?: boolean;
       serverKey: string;
+      signatureSecretKey?: string;
       fetchImpl?: typeof fetch;
     },
   ) {
@@ -45,6 +47,7 @@ export class MidtransSnapProvider implements PaymentProvider {
         ? 'https://app.midtrans.com'
         : 'https://app.sandbox.midtrans.com';
     this.secret = this.options.serverKey;
+    this.signatureSecret = this.options.signatureSecretKey || this.options.serverKey;
     this.fetchImpl = this.options.fetchImpl ?? fetch;
   }
 
@@ -66,16 +69,33 @@ export class MidtransSnapProvider implements PaymentProvider {
   }
 
   verifySignature(input: { order_id: string; status_code: string; gross_amount: string; signature_key: string }): boolean {
-    if (!this.secret) return false;
+    if (!this.signatureSecret) return false;
     const expected = crypto
       .createHash('sha512')
-      .update(`${input.order_id}${input.status_code}${input.gross_amount}${this.secret}`)
+      .update(`${input.order_id}${input.status_code}${input.gross_amount}${this.signatureSecret}`)
       .digest('hex');
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(input.signature_key));
+    const expectedBuf = Buffer.from(expected);
+    const receivedBuf = Buffer.from(input.signature_key);
+    // Length check first: timingSafeEqual throws RangeError on different lengths.
+    return expectedBuf.length === receivedBuf.length && crypto.timingSafeEqual(expectedBuf, receivedBuf);
   }
+}
+
+/** Single source for sandbox vs production, shared by Snap API base URL and the frontend script URL. */
+export function midtransEnvironment(config: { MIDTRANS_MODE: string; MIDTRANS_IS_PRODUCTION: boolean }): 'sandbox' | 'production' {
+  return config.MIDTRANS_IS_PRODUCTION || config.MIDTRANS_MODE === 'production' ? 'production' : 'sandbox';
+}
+
+export function snapJsUrl(environment: 'sandbox' | 'production'): string {
+  return environment === 'production' ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
 }
 
 export function createPaymentProvider(): PaymentProvider {
   const config = loadConfig();
-  return new MidtransSnapProvider({ mode: config.MIDTRANS_MODE, isProduction: config.MIDTRANS_IS_PRODUCTION, serverKey: config.MIDTRANS_SERVER_KEY });
+  return new MidtransSnapProvider({
+    mode: config.MIDTRANS_MODE,
+    isProduction: config.MIDTRANS_IS_PRODUCTION,
+    serverKey: config.MIDTRANS_SERVER_KEY,
+    signatureSecretKey: config.MIDTRANS_SIGNATURE_SECRET_KEY,
+  });
 }

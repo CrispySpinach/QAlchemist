@@ -79,6 +79,7 @@ async function checkout() {
   expect(res.body.token).toBeTruthy();
   expect(res.body.redirect_url).toBeTruthy();
   expect(res.body.amount).toBe(50000);
+  expect(res.body.order_id.length).toBeLessThanOrEqual(50);
   const tx = await query('SELECT status, amount FROM payment_transactions WHERE provider_order_id = $1', [res.body.order_id]);
   expect(tx.rows[0].status).toBe('pending');
   expect(tx.rows[0].amount).toBe('50000');
@@ -107,6 +108,27 @@ describe('billing checkout', () => {
   it('requires authentication', async () => {
     expect((await request(app).post('/api/billing/checkout').send()).status).toBe(401);
   });
+
+  it('refuses checkout when payment gateway credentials are not configured', async () => {
+    const prev = process.env.MIDTRANS_SERVER_KEY;
+    try {
+      process.env.MIDTRANS_SERVER_KEY = '';
+      const res = await request(app).post('/api/billing/checkout').set('Cookie', cookie).send();
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('PAYMENT_NOT_CONFIGURED');
+    } finally {
+      process.env.MIDTRANS_SERVER_KEY = prev;
+    }
+  });
+
+  it('GET /api/plans exposes the configured Premium price publicly', async () => {
+    const res = await request(app).get('/api/plans');
+    expect(res.status).toBe(200);
+    const premium = res.body.plans.find((p: { code: string }) => p.code === 'PREMIUM');
+    const freemium = res.body.plans.find((p: { code: string }) => p.code === 'FREEMIUM');
+    expect(premium).toMatchObject({ price_amount: 50000, currency: 'IDR', duration_days: 30, price_configured: true });
+    expect(freemium).toMatchObject({ price_amount: null, currency: null, price_configured: false });
+  });
 });
 
 describe('webhook verification', () => {
@@ -134,6 +156,25 @@ describe('webhook verification', () => {
     const res = await request(app).post('/api/webhooks/payment').send({ ...notification({ order_id }), signature_key: '0'.repeat(128) });
     expect(res.body.outcome).toBe('rejected');
     expect((await activeSubs()).rows[0].n).toBe(0);
+  });
+
+  it('a short malformed signature is rejected, not a 500', async () => {
+    const { order_id } = await checkout();
+    const res = await request(app).post('/api/webhooks/payment').send({ ...notification({ order_id }), signature_key: 'short' });
+    expect(res.status).toBe(200);
+    expect(res.body.outcome).toBe('rejected');
+  });
+
+  it('capture followed by settlement for one order grants Premium only once', async () => {
+    const { order_id } = await checkout();
+    const capture = notification({ order_id, transaction_status: 'capture' });
+    const settlement = notification({ order_id, transaction_status: 'settlement' });
+    expect((await request(app).post('/api/webhooks/payment').send(capture)).body.outcome).toBe('paid');
+    expect((await request(app).post('/api/webhooks/payment').send(settlement)).body.outcome).toBe('duplicate');
+    const subs = await query<{ expires_at: Date }>("SELECT expires_at FROM subscriptions WHERE user_id = $1 AND status = 'active'", [userId]);
+    expect(subs.rows).toHaveLength(1);
+    const days = (new Date(subs.rows[0].expires_at).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeLessThan(31);
   });
 
   it('gross amount mismatch is rejected', async () => {
@@ -185,6 +226,15 @@ describe('MidtransSnapProvider unit', () => {
     const good = crypto.createHash('sha512').update(`o1${'200'}${'200000.00'}${SERVER_KEY}`).digest('hex');
     expect(provider.verifySignature({ order_id: 'o1', status_code: '200', gross_amount: '200000.00', signature_key: good })).toBe(true);
     expect(provider.verifySignature({ order_id: 'o1', status_code: '200', gross_amount: '200000.00', signature_key: 'x'.repeat(128) })).toBe(false);
+  });
+
+  it('uses the Signature Secret Key for webhook signatures when it differs from the Server Key', () => {
+    const signatureSecret = 'separate-signature-secret';
+    const provider = new MidtransSnapProvider({ serverKey: SERVER_KEY, signatureSecretKey: signatureSecret });
+    const withSecret = crypto.createHash('sha512').update(`o1${'200'}${'200000.00'}${signatureSecret}`).digest('hex');
+    const withServerKey = crypto.createHash('sha512').update(`o1${'200'}${'200000.00'}${SERVER_KEY}`).digest('hex');
+    expect(provider.verifySignature({ order_id: 'o1', status_code: '200', gross_amount: '200000.00', signature_key: withSecret })).toBe(true);
+    expect(provider.verifySignature({ order_id: 'o1', status_code: '200', gross_amount: '200000.00', signature_key: withServerKey })).toBe(false);
   });
 
   it('service functions are exported and usable', () => {
