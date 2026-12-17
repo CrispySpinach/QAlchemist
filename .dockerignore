@@ -5,3 +5,6 @@ node_modules
 graphify-out
 backend/storage
 coverage
+# Secrets come from compose env_file at runtime; never bake .env into the image.
+.env
+**/.env
