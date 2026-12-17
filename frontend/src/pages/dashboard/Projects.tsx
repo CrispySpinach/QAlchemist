@@ -46,8 +46,8 @@ export default function Projects() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-white">Projects</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-black tracking-[-0.035em] text-coal">Projects</h1>
         <Button onClick={() => setShowForm((v) => !v)}>{showForm ? 'Cancel' : 'New project'}</Button>
       </div>
 
@@ -79,11 +79,11 @@ export default function Projects() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((project) => (
-            <Link key={project.id} to={`/dashboard/projects/${project.id}`}>
-              <Card className="transition-colors hover:border-fog">
-                <p className="font-medium text-white">{project.name}</p>
-                <p className="mt-1 line-clamp-2 text-sm text-fog">{project.description ?? 'No description'}</p>
-                <p className="mt-3 font-mono text-xs text-fog">Created {new Date(project.created_at).toISOString().slice(0, 10)}</p>
+            <Link key={project.id} to={`/dashboard/projects/${project.id}`} className="landing-focus block">
+              <Card className="h-full transition-colors duration-150 hover-border-coal">
+                <p className="font-semibold text-coal">{project.name}</p>
+                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-body">{project.description ?? 'No description'}</p>
+                <p className="mt-4 font-mono text-[11px] text-label">Created {new Date(project.created_at).toISOString().slice(0, 10)}</p>
               </Card>
             </Link>
           ))}

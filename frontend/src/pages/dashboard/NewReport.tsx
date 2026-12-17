@@ -43,7 +43,7 @@ export default function NewReport() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-xl font-semibold text-white">New bug report</h1>
+      <h1 className="font-display text-3xl font-black tracking-[-0.035em] text-coal">New bug report</h1>
       <Card>
         <form onSubmit={submit} className="space-y-4">
           <Field label="Title" error={fieldErrors.title}>
@@ -59,8 +59,13 @@ export default function NewReport() {
             <Textarea value={actual} onChange={(e) => setActual(e.target.value)} className="min-h-16" />
           </Field>
           <Field label="Evidence files" hint="screenshots (png/jpeg/webp ≤10MB) and logs (text ≤2MB), max 10 files">
-            <Input type="file" multiple accept="image/png,image/jpeg,image/webp,text/plain,application/json,text/log"
-              onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="file:mr-3 file:rounded file:border-0 file:bg-edge file:px-2 file:py-1 file:text-fog" />
+            <Input
+              type="file"
+              multiple
+              accept="image/png,image/jpeg,image/webp,text/plain,application/json,text/log"
+              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+              className="py-2 font-mono text-[11px] text-label file:mr-3 file:border file:border-line file:bg-paper file:px-2 file:py-1 file:font-mono file:text-[10px] file:uppercase file:tracking-[0.08em] file:text-label"
+            />
           </Field>
           <ErrorNote error={error} />
           <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Create report'}</Button>

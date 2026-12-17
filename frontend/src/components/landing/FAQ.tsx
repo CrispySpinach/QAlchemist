@@ -33,21 +33,40 @@ export function FAQ() {
   return (
     <Section id="faq">
       <SectionHeading kicker="FAQ" title="Questions before you start" />
-      <div className="mx-auto mt-10 max-w-3xl divide-y divide-edge rounded-xl border border-edge bg-panel">
-        {faqs.map((faq, i) => (
-          <div key={faq.q}>
-            <button
-              type="button"
-              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left font-medium text-white"
-              aria-expanded={open === i}
-              onClick={() => setOpen(open === i ? null : i)}
-            >
-              {faq.q}
-              <span aria-hidden className={`shrink-0 text-fog transition-transform ${open === i ? 'rotate-45' : ''}`}>+</span>
-            </button>
-            {open === i && <p className="px-5 pb-5 text-sm leading-relaxed text-fog">{faq.a}</p>}
-          </div>
-        ))}
+      <div className="mt-10 max-w-3xl divide-y divide-line border-y border-line">
+        {faqs.map((faq, i) => {
+          const isOpen = open === i
+          return (
+            <div key={faq.q}>
+              <button
+                type="button"
+                id={`faq-q-${i}`}
+                aria-expanded={isOpen}
+                aria-controls={`faq-a-${i}`}
+                className="landing-focus flex w-full items-start justify-between gap-4 py-5 text-left text-base font-semibold text-coal sm:text-lg"
+                onClick={() => setOpen(isOpen ? null : i)}
+              >
+                {faq.q}
+                <span
+                  aria-hidden
+                  className={`mt-0.5 shrink-0 font-mono text-lg leading-none text-label transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${isOpen ? 'rotate-45' : ''}`}
+                >
+                  +
+                </span>
+              </button>
+              <div
+                id={`faq-a-${i}`}
+                role="region"
+                aria-labelledby={`faq-q-${i}`}
+                className={`grid transition-[grid-template-rows] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+              >
+                <div className="overflow-hidden">
+                  <p className="max-w-2xl pb-5 text-sm leading-relaxed text-body sm:text-base">{faq.a}</p>
+                </div>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </Section>
   )

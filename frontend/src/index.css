@@ -1,13 +1,60 @@
 @import 'tailwindcss';
 
+@font-face {
+  font-family: 'Inter Tight';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/inter-tight.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/inter.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+}
+
 @theme {
+  /* App surfaces (dashboard, auth) */
   --color-ink: #0b0d12;
   --color-panel: #12141c;
   --color-edge: #232735;
   --color-fog: #9aa3b5;
   --color-mint: #5eead4;
   --color-amber: #fbbf24;
-  --font-mono: ui-monospace, 'JetBrains Mono', Consolas, monospace;
+
+  /* Landing palette */
+  --color-paper: #f5f0e6;
+  --color-coal: #252522;
+  --color-body: #43433f;
+  --color-label: #4f4e49;
+  --color-muted: #98958d;
+  --color-coral: #ff6545;
+  --color-acid: #f5ff1f;
+  --color-rule: #e9e4da;
+  --color-line: #d6d2c8;
+
+  /* Landing dark mockup surfaces */
+  --color-night: #1b1a18;
+  --color-night-2: #262522;
+  --color-night-line: #3a3835;
+  --color-night-fog: #b3afa7;
+
+  --font-display: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 html {
@@ -15,5 +62,78 @@ html {
 }
 
 body {
-  @apply bg-ink text-slate-200 antialiased;
+  @apply bg-paper font-sans text-coal antialiased;
+}
+
+@layer components {
+  .btn-press {
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 160ms ease,
+      color 160ms ease,
+      border-color 160ms ease;
+  }
+
+  .btn-press:active {
+    transform: scale(0.97);
+  }
+
+  .landing-focus:focus-visible {
+    outline: 2px solid var(--color-coal);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-coral:hover {
+    background-color: #f25430;
+  }
+
+  .hover-ink:hover {
+    color: var(--color-coal);
+  }
+
+  .hover-coral-text:hover {
+    color: var(--color-coral);
+  }
+
+  .hover-paper:hover {
+    color: var(--color-paper);
+  }
+
+  .hover-border-coal:hover {
+    border-color: var(--color-coal);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.rise-in {
+  animation: rise-in 420ms var(--ease-out) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .rise-in {
+    animation: fade-in 200ms ease both;
+  }
+
+  .btn-press:active {
+    transform: none;
+  }
 }

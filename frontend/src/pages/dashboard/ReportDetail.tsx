@@ -79,9 +79,14 @@ export default function ReportDetail() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <Link to={`/dashboard/projects/${projectId}`} className="text-sm text-fog hover:text-white">← Back to reports</Link>
-          <h1 className="mt-1 truncate text-xl font-semibold text-white">{report.title}</h1>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <Link
+            to={`/dashboard/projects/${projectId}`}
+            className="landing-focus font-mono text-[11px] uppercase tracking-[0.12em] text-label transition-colors duration-150 hover-ink"
+          >
+            ← Back to reports
+          </Link>
+          <h1 className="mt-2 truncate font-display text-3xl font-black tracking-[-0.035em] text-coal">{report.title}</h1>
+          <div className="mt-3 flex flex-wrap gap-2">
             <Badge label={report.status} kind="status" />
             <Badge label={`source: ${report.source_type}`} kind="neutral" />
           </div>
@@ -97,36 +102,36 @@ export default function ReportDetail() {
 
       <ErrorNote error={actionError} />
       {quotaExceeded && (
-        <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          <p className="font-medium">Quota exceeded</p>
-          <p className="mt-1 text-amber-200/80">
+        <div role="alert" className="border border-coral/60 bg-coral/10 px-4 py-3 text-sm text-coal">
+          <p className="font-semibold">Quota exceeded</p>
+          <p className="mt-1 leading-relaxed text-body">
             Your {quotaExceeded.plan ?? 'current'} plan quota is used up for this period.
             {quotaExceeded.reset_at && ` It resets on ${new Date(quotaExceeded.reset_at).toISOString().slice(0, 10)} (UTC).`} Upgrade to Premium for a higher limit.
           </p>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="font-medium text-white">Original input</h2>
+          <h2 className="font-display text-lg font-bold tracking-[-0.01em] text-coal">Original input</h2>
           <dl className="mt-3 space-y-3 text-sm">
             <Description label="Description" text={report.description} />
             <Description label="Expected behavior" text={report.expected_behavior} />
             <Description label="Actual behavior" text={report.actual_behavior} />
           </dl>
-          <p className="mt-4 font-mono text-xs text-fog">Created {new Date(report.created_at).toISOString().replace('T', ' ').slice(0, 16)} UTC</p>
+          <p className="mt-4 font-mono text-[11px] text-label">Created {new Date(report.created_at).toISOString().replace('T', ' ').slice(0, 16)} UTC</p>
         </Card>
 
         <Card>
-          <h2 className="font-medium text-white">Evidence</h2>
+          <h2 className="font-display text-lg font-bold tracking-[-0.01em] text-coal">Evidence</h2>
           {evidence.length === 0 ? (
-            <p className="mt-3 text-sm text-fog">No evidence files attached.</p>
+            <p className="mt-3 text-sm text-body">No evidence files attached.</p>
           ) : (
             <ul className="mt-3 space-y-2 text-sm">
               {evidence.map((file) => (
-                <li key={file.id} className="flex items-center justify-between gap-2 rounded-md border border-edge px-3 py-2">
-                  <span className="truncate text-slate-200">{file.file_name}</span>
-                  <span className="font-mono text-xs text-fog">{file.mime_type} · {(file.file_size / 1024).toFixed(0)} KB</span>
+                <li key={file.id} className="flex items-center justify-between gap-2 border border-line px-3 py-2">
+                  <span className="truncate text-coal">{file.file_name}</span>
+                  <span className="font-mono text-[11px] text-label">{file.mime_type} · {(file.file_size / 1024).toFixed(0)} KB</span>
                 </li>
               ))}
             </ul>
@@ -136,7 +141,7 @@ export default function ReportDetail() {
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-medium text-white">AI analysis</h2>
+          <h2 className="font-display text-lg font-bold tracking-[-0.01em] text-coal">AI analysis</h2>
           <div className="flex items-center gap-2">
             <a href={apiClient.exportUrl(reportId!)} download>
               <Button variant="ghost">Export Markdown</Button>
@@ -148,7 +153,7 @@ export default function ReportDetail() {
         </div>
 
         {analyses.length === 0 ? (
-          <p className="mt-3 text-sm text-fog">No analysis yet. Run one to get a structured report from your evidence.</p>
+          <p className="mt-3 text-sm text-body">No analysis yet. Run one to get a structured report from your evidence.</p>
         ) : (
           <div className="mt-4 space-y-4">
             {analyses.map((analysis) => <AnalysisView key={analysis.id} analysis={analysis} />)}
@@ -161,17 +166,17 @@ export default function ReportDetail() {
 
 function AnalysisView({ analysis }: { analysis: Analysis }) {
   return (
-    <div className="rounded-lg border border-edge bg-ink p-4">
+    <div className="border border-line bg-paper p-4">
       <div className="flex items-center justify-between gap-2">
         <Badge label={analysis.status} kind="status" />
-        <p className="font-mono text-xs text-fog">
+        <p className="font-mono text-[11px] text-label">
           {analysis.completed_at ? new Date(analysis.completed_at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : analysis.started_at.slice(0, 16).replace('T', ' ')}
         </p>
       </div>
 
-      {analysis.status === 'processing' && <p className="mt-3 text-sm text-fog">Analyzing evidence… this usually takes a few seconds.</p>}
+      {analysis.status === 'processing' && <p className="mt-3 text-sm text-body">Analyzing evidence… this usually takes a few seconds.</p>}
       {analysis.status === 'failed' && (
-        <p className="mt-3 text-sm text-red-300">
+        <p className="mt-3 text-sm text-red-800">
           Analysis failed{analysis.error_message ? ` (${analysis.error_message})` : ''}. Failed analyses do not consume quota — you can retry.
         </p>
       )}
@@ -182,22 +187,22 @@ function AnalysisView({ analysis }: { analysis: Analysis }) {
             <Badge label={analysis.result.severity} kind="severity" />
             <Badge label={analysis.result.category} kind="neutral" />
           </div>
-          <p className="leading-relaxed text-slate-200">{analysis.result.summary}</p>
+          <p className="leading-relaxed text-body">{analysis.result.summary}</p>
 
           {analysis.result.observations.length > 0 && (
             <Section title="Observed facts" tone="fact">
               {analysis.result.observations.map((o, i) => (
-                <li key={i} className="text-slate-200">{o.description} <span className="font-mono text-xs text-fog">from {o.source}</span></li>
+                <li key={i} className="text-body">{o.description} <span className="font-mono text-[11px] text-label">from {o.source}</span></li>
               ))}
             </Section>
           )}
           {analysis.result.probable_causes.length > 0 && (
             <Section title="Probable causes — hypotheses, not confirmed root causes" tone="hypothesis">
               {analysis.result.probable_causes.map((c, i) => (
-                <li key={i} className="text-slate-200">
+                <li key={i} className="text-body">
                   {c.hypothesis} <Badge label={`${c.confidence} confidence`} kind="neutral" />
                   {c.supporting_evidence.length > 0 && (
-                    <span className="block text-xs text-fog">Evidence: {c.supporting_evidence.join('; ')}</span>
+                    <span className="block text-xs text-label">Evidence: {c.supporting_evidence.join('; ')}</span>
                   )}
                 </li>
               ))}
@@ -205,22 +210,22 @@ function AnalysisView({ analysis }: { analysis: Analysis }) {
           )}
           {analysis.result.reproduction_steps.length > 0 && (
             <Section title="Reproduction steps" tone="fact">
-              {analysis.result.reproduction_steps.map((s, i) => <li key={i} className="text-slate-200">{i + 1}. {s}</li>)}
+              {analysis.result.reproduction_steps.map((s, i) => <li key={i} className="text-body">{i + 1}. {s}</li>)}
             </Section>
           )}
           {analysis.result.recommended_actions.length > 0 && (
             <Section title="Recommended actions" tone="fact">
-              {analysis.result.recommended_actions.map((s, i) => <li key={i} className="text-slate-200">{s}</li>)}
+              {analysis.result.recommended_actions.map((s, i) => <li key={i} className="text-body">{s}</li>)}
             </Section>
           )}
           {analysis.result.missing_information.length > 0 && (
             <Section title="Missing information" tone="hypothesis">
-              {analysis.result.missing_information.map((s, i) => <li key={i} className="text-fog">{s}</li>)}
+              {analysis.result.missing_information.map((s, i) => <li key={i} className="text-label">{s}</li>)}
             </Section>
           )}
           {analysis.result.limitations.length > 0 && (
             <Section title="Limitations" tone="hypothesis">
-              {analysis.result.limitations.map((s, i) => <li key={i} className="text-fog">{s}</li>)}
+              {analysis.result.limitations.map((s, i) => <li key={i} className="text-label">{s}</li>)}
             </Section>
           )}
         </div>
@@ -231,8 +236,11 @@ function AnalysisView({ analysis }: { analysis: Analysis }) {
 
 function Section({ title, tone, children }: { title: string; tone: 'fact' | 'hypothesis'; children: React.ReactNode }) {
   return (
-    <div>
-      <p className={`font-mono text-xs uppercase tracking-widest ${tone === 'fact' ? 'text-mint' : 'text-amber'}`}>{title}</p>
+    <div className="border-t border-line pt-3">
+      <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-label">
+        <span aria-hidden className={`size-1.5 shrink-0 ${tone === 'fact' ? 'bg-coal' : 'bg-coral'}`} />
+        {title}
+      </p>
       <ul className="mt-2 list-disc space-y-1.5 pl-5">{children}</ul>
     </div>
   )
@@ -242,8 +250,8 @@ function Description({ label, text }: { label: string; text: string | null }) {
   if (!text) return null
   return (
     <div>
-      <dt className="font-mono text-xs uppercase tracking-widest text-fog">{label}</dt>
-      <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-slate-200">{text}</dd>
+      <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-label">{label}</dt>
+      <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-body">{text}</dd>
     </div>
   )
 }

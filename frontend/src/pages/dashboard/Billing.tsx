@@ -53,16 +53,16 @@ export default function Billing() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-xl font-semibold text-white">Billing &amp; integrations</h1>
+      <h1 className="font-display text-3xl font-black tracking-[-0.035em] text-coal">Billing &amp; integrations</h1>
       <ErrorNote error={error} />
       {status && (
         <Card>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="font-mono text-xs uppercase tracking-widest text-fog">Subscription</p>
-              <div className="mt-2 flex items-center gap-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-label">Subscription</p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <Badge label={status.plan} kind="neutral" />
-                <span className="text-sm text-fog">
+                <span className="text-sm text-body">
                   {status.subscription_status === 'active' && status.expires_at && `active until ${status.expires_at.slice(0, 10)} (UTC)`}
                   {status.subscription_status === 'expired' && 'expired — back on Freemium'}
                   {status.subscription_status === 'none' && 'no subscription yet'}
@@ -76,27 +76,27 @@ export default function Billing() {
             )}
           </div>
           {status.price_configured ? (
-            <p className="mt-3 font-mono text-xs text-fog">
+            <p className="mt-3 font-mono text-[11px] text-label">
               {status.price_amount} {status.currency} / {status.currency === 'IDR' ? 'month' : 'period'} — checkout via Midtrans Snap (sandbox)
             </p>
           ) : (
-            <p className="mt-3 text-sm text-amber-300">Harga belum dikonfigurasi — checkout belum tersedia.</p>
+            <p className="mt-3 text-sm text-red-800">Harga belum dikonfigurasi — checkout belum tersedia.</p>
           )}
           {status.pending_transaction && (
-            <p className="mt-2 text-xs text-fog">
+            <p className="mt-2 text-xs leading-relaxed text-label">
               Pending transaction {status.pending_transaction.order_id.slice(0, 24)}… ({status.pending_transaction.amount} {status.pending_transaction.currency}) — status updates after the payment webhook.
             </p>
           )}
         </Card>
       )}
       <Card>
-        <h2 className="font-medium text-white">Bug-report widget</h2>
-        <p className="mt-2 text-sm text-fog">
+        <h2 className="font-display text-lg font-bold tracking-[-0.01em] text-coal">Bug-report widget</h2>
+        <p className="mt-2 text-sm leading-relaxed text-body">
           Widget configuration (domain allowlist, public project key) will be managed here once the integration module
           is available. Premium plans include the widget.
         </p>
       </Card>
-      <p className="text-xs text-fog">
+      <p className="text-xs leading-relaxed text-label">
         Payment status shown here comes from the backend only. Closing the checkout or the browser redirect never
         activates Premium — a verified Midtrans webhook does.
       </p>

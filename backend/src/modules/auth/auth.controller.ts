@@ -5,6 +5,7 @@ import { query } from '../../database/db.js';
 import { loadConfig } from '../../config/env.js';
 import { AppError } from '../../middleware/errors.js';
 import { registerSchema } from '../../middleware/validation.js';
+import { getEffectiveEntitlement } from '../plans-usage/entitlement.service.js';
 
 const cookieOptions = () => ({ httpOnly: true, sameSite: 'lax' as const, secure: loadConfig().NODE_ENV === 'production', maxAge: 7 * 24 * 60 * 60 * 1000 });
 export const register: RequestHandler = async (req, res, next) => { try {
@@ -18,4 +19,7 @@ export const login: RequestHandler = async (req, res, next) => { try {
   const token = jwt.sign({ userId: user.id }, loadConfig().SESSION_SECRET, { expiresIn: '7d' }); res.cookie('qalchemist_session', token, cookieOptions()).json({ user: { id: user.id, email: user.email } });
 } catch (e) { next(e); } };
 export const logout: RequestHandler = (_req, res) => { res.clearCookie('qalchemist_session', { httpOnly: true, sameSite: 'lax', secure: loadConfig().NODE_ENV === 'production' }).status(204).send(); };
-export const me: RequestHandler = (req, res) => res.json({ user: req.user });
+export const me: RequestHandler = async (req, res, next) => { try {
+  const entitlement = await getEffectiveEntitlement(req.user!.id);
+  res.json({ user: req.user, plan: entitlement.plan, quota_limit: entitlement.quotaLimit });
+} catch (e) { next(e); } };

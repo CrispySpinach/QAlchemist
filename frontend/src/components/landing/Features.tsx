@@ -21,6 +21,10 @@ const features = [
     title: 'Client bug-report widget',
     body: 'Premium projects get an npm widget that lets users of your web app submit bug reports — with page URL, browser, and viewport metadata — straight into your project.',
   },
+  {
+    title: 'Markdown export',
+    body: 'Export any report — with its analyses — as Markdown for your issue tracker, docs, or handoff notes.',
+  },
 ]
 
 export function Features() {
@@ -31,19 +35,16 @@ export function Features() {
         title="From scattered evidence to a report your team can act on"
         sub="Everything below is produced from the evidence you supply — the assistant works cautiously and flags what is missing instead of guessing."
       />
-      <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-12 grid gap-px border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
         {features.map((f) => (
-          <div key={f.title} className="rounded-xl border border-edge bg-panel p-6">
-            <h3 className="font-medium text-white">{f.title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-fog">{f.body}</p>
+          <div key={f.title} className="bg-paper p-6">
+            <h3 className="flex items-start gap-2.5 text-lg font-semibold leading-snug tracking-[-0.01em] text-coal">
+              <span aria-hidden className="mt-[0.45em] size-1.5 shrink-0 bg-coral" />
+              {f.title}
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-body">{f.body}</p>
           </div>
         ))}
-        <div className="rounded-xl border border-edge bg-panel p-6">
-          <h3 className="font-medium text-white">Markdown export</h3>
-          <p className="mt-2 text-sm leading-relaxed text-fog">
-            Export any report — with its analyses — as Markdown for your issue tracker, docs, or handoff notes.
-          </p>
-        </div>
       </div>
     </Section>
   )
