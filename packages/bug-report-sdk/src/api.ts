@@ -8,6 +8,8 @@ export interface WidgetConfig {
 }
 
 export interface WidgetHandle {
+  /** Mount the widget if it is not mounted yet (idempotent; auto-called when possible). */
+  mount: () => void
   destroy: () => void
 }
 
@@ -19,12 +21,25 @@ export interface ClientMetadata {
 }
 
 const DEFAULT_BASE = 'https://api.qalchemist.app'
+const REQUEST_TIMEOUT_MS = 15_000
+
+export function sanitizePageUrl(raw: string): string {
+  if (!raw) return ''
+  try {
+    const url = new URL(raw)
+    url.search = ''
+    url.hash = ''
+    return url.toString()
+  } catch {
+    return raw.split(/[?#]/)[0] ?? ''
+  }
+}
 
 /** Collects ONLY the allowlisted metadata — nothing else is read or sent. */
 export function collectMetadata(): ClientMetadata {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'
   return {
-    page_url: typeof location !== 'undefined' ? location.href : '',
+    page_url: typeof location !== 'undefined' ? sanitizePageUrl(location.href) : '',
     timestamp: new Date().toISOString(),
     browser: ua,
     viewport: typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : '0x0',
@@ -59,16 +74,40 @@ export function buildPayload(input: SubmitInput, metadata: ClientMetadata): Form
   return form
 }
 
-export async function submitReport(config: Required<Pick<WidgetConfig, 'projectKey'>> & WidgetConfig, input: SubmitInput): Promise<void> {
+type SubmitError = Error & { code?: string; status?: number }
+
+export async function submitReport(
+  config: Required<Pick<WidgetConfig, 'projectKey'>> & WidgetConfig,
+  input: SubmitInput,
+  metadata: ClientMetadata = collectMetadata(),
+): Promise<void> {
   const base = (config.apiBaseUrl || DEFAULT_BASE).replace(/\/$/, '')
-  const res = await fetch(`${base}/api/public/widget/reports`, {
-    method: 'POST',
-    headers: { 'x-qalchemist-key': config.projectKey },
-    body: buildPayload(input, collectMetadata()),
-  })
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch(`${base}/api/public/widget/reports`, {
+      method: 'POST',
+      headers: { 'x-qalchemist-key': config.projectKey },
+      body: buildPayload(input, metadata),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if ((error as { name?: string })?.name === 'AbortError') {
+      const timeoutError = new Error('Request timed out. Please try again.') as SubmitError
+      timeoutError.code = 'REQUEST_TIMEOUT'
+      throw timeoutError
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null
     const code = body?.error?.code ?? 'REQUEST_FAILED'
-    throw new Error(body?.error?.message ?? `Submit failed (${res.status})`)
+    const error = new Error(body?.error?.message ?? `Submit failed (${res.status})`) as SubmitError
+    error.code = code
+    error.status = res.status
+    throw error
   }
 }

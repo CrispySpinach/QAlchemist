@@ -30,6 +30,13 @@ describe('widget lifecycle', () => {
     expect(() => createQAlchemistWidget({ projectKey: '' })).toThrow('projectKey')
   })
 
+  it('mount() is idempotent and does not duplicate the host', () => {
+    handle = createQAlchemistWidget({ projectKey: 'k', apiBaseUrl: 'https://api.test' })
+    handle.mount()
+    handle.mount()
+    expect(document.querySelectorAll('[data-qalchemist-widget]')).toHaveLength(1)
+  })
+
   it('destroy() removes the widget from the DOM and stops submission', () => {
     handle = createQAlchemistWidget({ projectKey: 'k', apiBaseUrl: 'https://api.test' })
     handle.destroy()
@@ -54,6 +61,7 @@ describe('submission via public API', () => {
     expect(url).toBe('https://api.test/api/public/widget/reports')
     expect((init.headers as Record<string, string>)['x-qalchemist-key']).toBe('qa_wid_abc')
     expect(init.body).toBeInstanceOf(FormData)
+    expect(init.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('surfaces backend error messages (invalid key, domain, premium)', async () => {

@@ -10,7 +10,7 @@ The API uses an HTTP-only `qalchemist_session` cookie. It does not place authent
 
 ## Evidence storage
 
-Evidence is stored through a provider-independent `ObjectStorageProvider`; the only adapter implemented is local filesystem storage (`STORAGE_PROVIDER=local`, root `UPLOAD_DIR`). Evidence is optional for every report. See `EVIDENCE.md` for the architecture, validation rules, upload/retrieval/deletion lifecycle, error codes, tests and the extension points for a future object-storage adapter.
+Evidence is stored through a provider-independent `ObjectStorageProvider`; adapters implemented are local filesystem storage (`STORAGE_PROVIDER=local`, root `UPLOAD_DIR`) and Cloudflare R2 (`STORAGE_PROVIDER=r2`, configured via `R2_*` env vars). Evidence is optional for every report. See `EVIDENCE.md` for the architecture, validation rules, upload/retrieval/deletion lifecycle, error codes, tests and R2 configuration.
 
 ## AI analysis provider configuration
 
@@ -59,6 +59,36 @@ Frontend redirect / Snap `onSuccess` never grants entitlement. The webhook endpo
 
 Local webhook testing: expose the backend with `npx localtunnel --port 3000` (or ngrok) and set the HTTPS URL as the payment notification URL in the Midtrans Sandbox dashboard (Settings → Configuration), e.g. `https://<tunnel>/api/webhooks/payment`.
 
+If a sandbox payment is already settled but its webhook was missed (for example, the backend had no public tunnel), reconcile it from the authoritative Midtrans status via the same verified webhook path:
+
+```bash
+npm run billing:sync --workspace @qalchemist/backend -- <order_id>
+```
+
+The command is idempotent: an already-processed order returns `{"outcome":"duplicate"}` without extending Premium again.
+
+The local PostgreSQL container must be running for login and billing (`docker start qalchemist-pg`; it is configured with `--restart unless-stopped`).
+
+## GitHub repository (per project)
+
+Projects can link a GitHub repository from the project detail page. The dashboard
+shows the default branch, a branch switcher, and recent commit history for the
+selected branch:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/projects/:projectId/github[?branch=name]` | Repository info, branches, commits for the selected branch. |
+| `PUT` | `/api/projects/:projectId/github` | Link/replace repository (`{ "repository": "owner/repo" }` or full GitHub URL). |
+| `DELETE` | `/api/projects/:projectId/github` | Unlink repository. |
+
+All three require dashboard session auth and project ownership. Repository metadata lives in
+`projects.github_repository` / `projects.github_default_branch` (migration
+`003_project_github_repository.sql`). Data is read live from the GitHub REST API and cached
+in memory for 60 seconds. Public repositories work without credentials; set
+`GITHUB_TOKEN` for private repositories or higher rate limits (`GITHUB_API_BASE_URL` is
+configurable for tests/enterprise GitHub). Failures map to `GITHUB_NOT_FOUND` (404),
+`GITHUB_UNAUTHORIZED` (502), `GITHUB_RATE_LIMITED` (429), and `GITHUB_UNAVAILABLE` (502).
+
 ## Tests
 
-`npm test` requires a local PostgreSQL matching `tests/setup.ts` (`postgres://postgres:***@localhost:5432/qalchemist`). The quota suite (`tests/quota.test.ts`) covers the freemium limit, `QUOTA_EXCEEDED`, failed/invalid analyses not consuming quota, retry idempotency, concurrent requests, UTC period scoping, and expired-Premium fallback. The billing suite (`tests/billing.test.ts`) covers checkout pending/token, paid activation, non-paid statuses, invalid signature, amount mismatch, duplicate events, redirect-without-webhook, and expired-subscription fallback.
+`npm test` requires a local PostgreSQL matching `tests/setup.ts`. By default it uses the isolated `qalchemist_test` database (create it once and run `npm run migrate --workspace @qalchemist/backend` against it) so tests never wipe developer data in `qalchemist`; CI overrides `DATABASE_URL`. The quota suite (`tests/quota.test.ts`) covers the freemium limit, `QUOTA_EXCEEDED`, failed/invalid analyses not consuming quota, retry idempotency, concurrent requests, UTC period scoping, and expired-Premium fallback. The billing suite (`tests/billing.test.ts`) covers checkout pending/token, paid activation, non-paid statuses, invalid signature, amount mismatch, duplicate events, redirect-without-webhook, and expired-subscription fallback.

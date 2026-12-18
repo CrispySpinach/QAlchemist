@@ -6,7 +6,9 @@
 FROM node:26-alpine AS backend
 WORKDIR /app
 COPY . .
-RUN npm ci && npm run build --workspace @qalchemist/backend
+RUN npm ci \
+ && npm run build --workspace @qalchemist/bug-report \
+ && npm run build --workspace @qalchemist/backend
 # Run from backend/ so UPLOAD_DIR (./storage/uploads) and migrations (src/database/migrations) resolve.
 WORKDIR /app/backend
 EXPOSE 3000

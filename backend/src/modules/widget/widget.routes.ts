@@ -121,11 +121,12 @@ widgetRouter.post('/public/widget/reports', upload.single('screenshot'), async (
     );
     const integ = integration.rows[0];
     if (!integ) throw new AppError(401, 'KEY_INVALID', 'Unknown project key');
+    if (!integ.enabled) throw new AppError(403, 'WIDGET_DISABLED', 'Widget integration is disabled');
 
     // Origin allowlist — Origin header is a hint, not auth (SDD); key hash is the credential.
     const origin = normalizeDomain(String(req.headers.origin ?? ''));
     const allowed: string[] = integ.allowed_domains ?? [];
-    if (integ.enabled && allowed.length > 0 && !allowed.includes(origin)) {
+    if (allowed.length === 0 || !allowed.includes(origin)) {
       throw new AppError(403, 'DOMAIN_NOT_ALLOWED', 'This origin is not allowed for the widget');
     }
 

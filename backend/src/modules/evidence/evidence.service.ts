@@ -8,7 +8,7 @@ import type { ObjectStorageProvider } from './storage/object-storage.provider.js
 
 export interface EvidenceServiceOptions {
   repository: EvidenceRepository;
-  storage: () => ObjectStorageProvider;
+  storage: (providerId?: string) => ObjectStorageProvider;
   limits: EvidenceLimits;
 }
 
@@ -81,7 +81,7 @@ export class EvidenceService {
     if (!record) throw new AppError(404, 'EVIDENCE_NOT_FOUND', 'Evidence not found');
     let content;
     try {
-      content = await this.options.storage().getObject({ key: record.storage_key });
+      content = await this.options.storage(record.storage_provider).getObject({ key: record.storage_key });
     } catch (error) {
       throw this.storageFailure(error);
     }
@@ -94,7 +94,7 @@ export class EvidenceService {
     const record = await this.options.repository.findById(reportId, evidenceId);
     if (!record) throw new AppError(404, 'EVIDENCE_NOT_FOUND', 'Evidence not found');
     try {
-      await this.options.storage().deleteObject({ key: record.storage_key });
+      await this.options.storage(record.storage_provider).deleteObject({ key: record.storage_key });
     } catch (error) {
       throw this.storageFailure(error);
     }

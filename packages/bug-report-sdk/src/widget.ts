@@ -19,7 +19,11 @@ const STYLES = `
   .panel textarea { width: 100%; min-height: 90px; margin: 4px 0 8px; padding: 8px;
     border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; resize: vertical; }
   .panel input[type=file] { font-size: 12px; margin: 4px 0 8px; width: 100%; }
-  .disclosure { font-size: 11px; color: #6b7280; line-height: 1.4; margin: 0 0 10px; }
+  .disclosure { font-size: 11px; color: #6b7280; line-height: 1.4; margin: 0 0 6px; }
+  .meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0 0 10px;
+    font-size: 10px; color: #6b7280; line-height: 1.4; }
+  .meta dt { font-weight: 600; }
+  .meta dd { margin: 0; word-break: break-all; }
   .error { color: #dc2626; font-size: 12px; margin: 0 0 8px; }
   .row { display: flex; gap: 8px; justify-content: flex-end; }
   button.act { padding: 8px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; border: 1px solid #d1d5db; background: #fff; }
@@ -50,11 +54,28 @@ export function createQAlchemistWidget(config: WidgetConfig): WidgetHandle {
 
   let panel: HTMLDivElement | null = null
   let destroyed = false
+  let mounted = false
+  let readyListener: (() => void) | null = null
 
   const close = () => { panel?.remove(); panel = null }
 
+  const mount = () => {
+    if (destroyed || mounted) return
+    if (!document.body) {
+      if (!readyListener) {
+        readyListener = () => { readyListener = null; mount() }
+        document.addEventListener('DOMContentLoaded', readyListener, { once: true })
+      }
+      return
+    }
+    document.body.appendChild(host)
+    mounted = true
+  }
+
   const openForm = () => {
     if (panel || destroyed) return
+    // Snapshot once so the displayed metadata is exactly what gets submitted.
+    const metadata = collectMetadata()
     panel = document.createElement('div')
     panel.className = 'panel'
 
@@ -67,7 +88,20 @@ export function createQAlchemistWidget(config: WidgetConfig): WidgetHandle {
     shot.accept = 'image/png,image/jpeg,image/webp'
     const disclosure = document.createElement('p')
     disclosure.className = 'disclosure'
-    disclosure.textContent = 'Submitting sends your description, the chosen screenshot (if any), and limited page metadata (page URL, time, browser, viewport). Nothing else is collected.'
+    disclosure.textContent = 'Submitting sends your description, the chosen screenshot (if any), and this metadata. Nothing else is collected.'
+    const meta = document.createElement('dl')
+    meta.className = 'meta'
+    const addMeta = (label: string, value: string) => {
+      const dt = document.createElement('dt')
+      dt.textContent = label
+      const dd = document.createElement('dd')
+      dd.textContent = value
+      meta.append(dt, dd)
+    }
+    addMeta('Page', metadata.page_url)
+    addMeta('Time', metadata.timestamp)
+    addMeta('Browser', metadata.browser)
+    addMeta('Viewport', metadata.viewport)
     const err = document.createElement('p')
     err.className = 'error'
     err.setAttribute('role', 'alert')
@@ -83,7 +117,7 @@ export function createQAlchemistWidget(config: WidgetConfig): WidgetHandle {
     send.type = 'button'
     send.textContent = 'Submit'
     row.append(cancel, send)
-    panel.append(title, desc, shot, disclosure, err, row)
+    panel.append(title, desc, shot, disclosure, meta, err, row)
     shadow.appendChild(panel)
 
     cancel.addEventListener('click', close)
@@ -96,12 +130,14 @@ export function createQAlchemistWidget(config: WidgetConfig): WidgetHandle {
       cancel.disabled = true
       send.textContent = 'Sending…'
       const input: SubmitInput = { title: '', description: desc.value, screenshot }
-      submitReport(config, input)
+      submitReport(config, input, metadata)
         .then(() => {
-          panel!.innerHTML = '<p class="success">Thanks! Your bug report was received.</p>'
-          setTimeout(close, 2500)
+          if (destroyed || !panel) return
+          panel.innerHTML = '<p class="success">Thanks! Your bug report was received.</p>'
+          setTimeout(() => { if (!destroyed) close() }, 2500)
         })
         .catch((e: Error) => {
+          if (destroyed || !panel) return
           send.disabled = false
           cancel.disabled = false
           send.textContent = 'Submit'
@@ -112,15 +148,16 @@ export function createQAlchemistWidget(config: WidgetConfig): WidgetHandle {
   }
 
   fab.addEventListener('click', openForm)
-  document.body.appendChild(host)
+  mount()
 
   return {
+    mount,
     destroy() {
       destroyed = true
+      if (readyListener) { document.removeEventListener('DOMContentLoaded', readyListener); readyListener = null }
       close()
       host.remove()
+      mounted = false
     },
   }
 }
-
-export { collectMetadata, validateSubmission }

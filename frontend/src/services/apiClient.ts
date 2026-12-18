@@ -34,7 +34,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 // Narrow the exact endpoints that exist in the backend today.
 export interface User { id: string; email: string }
-export interface Project { id: string; name: string; description: string | null; created_at: string }
+export interface Project { id: string; name: string; description: string | null; github_repository?: string | null; github_default_branch?: string | null; created_at: string }
+export interface GitHubRepositoryInfo { fullName: string; description: string | null; defaultBranch: string; htmlUrl: string; private: boolean }
+export interface GitHubBranch { name: string; protected: boolean; sha: string }
+export interface GitHubCommit { sha: string; shortSha: string; message: string; authorName: string; authorLogin: string | null; date: string | null; url: string }
+export interface ProjectGitHubData { repository: GitHubRepositoryInfo | null; branches: GitHubBranch[]; commits: GitHubCommit[]; selectedBranch: string | null }
 export interface Report {
   id: string; project_id: string; source_type: 'dashboard' | 'widget'; title: string; description: string
   expected_behavior: string | null; actual_behavior: string | null
@@ -59,6 +63,7 @@ export interface PlanInfo {
   code: 'FREEMIUM' | 'PREMIUM'; display_name: string; quota_limit: number; quota_period: string; widget_enabled: boolean
   price_amount: number | null; currency: string | null; duration_days: number | null; price_configured: boolean
 }
+export interface WidgetIntegration { key_prefix: string; allowed_domains: string[]; enabled: boolean; created_at?: string; updated_at?: string }
 export interface IdempotencyHeaders { 'Idempotency-Key': string }
 
 export const apiClient = {
@@ -73,6 +78,12 @@ export const apiClient = {
   createProject: (body: { name: string; description?: string }) =>
     api<{ project: Project }>('/api/projects', { method: 'POST', body: JSON.stringify(body) }),
   getProject: (id: string) => api<{ project: Project }>(`/api/projects/${id}`),
+  getProjectGitHub: (projectId: string, branch?: string) =>
+    api<ProjectGitHubData>(`/api/projects/${projectId}/github${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`),
+  linkProjectGitHub: (projectId: string, repository: string) =>
+    api<ProjectGitHubData>(`/api/projects/${projectId}/github`, { method: 'PUT', body: JSON.stringify({ repository }) }),
+  unlinkProjectGitHub: (projectId: string) =>
+    api<void>(`/api/projects/${projectId}/github`, { method: 'DELETE' }),
 
   listReports: (projectId: string) => api<{ reports: Report[] }>(`/api/projects/${projectId}/bug-reports`),
   createReport: (projectId: string, body: { title: string; description: string; expected_behavior?: string; actual_behavior?: string }) =>
@@ -96,6 +107,13 @@ export const apiClient = {
 
   usage: () => api<Usage>('/api/usage'),
   plans: () => api<{ plans: PlanInfo[] }>('/api/plans'),
+
+  getWidget: (projectId: string) =>
+    api<{ widget: WidgetIntegration | null; premium: boolean }>(`/api/projects/${projectId}/widget`),
+  rotateWidgetKey: (projectId: string) =>
+    api<{ project_key: string; key_prefix: string; note: string }>(`/api/projects/${projectId}/widget/rotate-key`, { method: 'POST' }),
+  configureWidget: (projectId: string, body: { allowed_domains: string[]; enabled: boolean }) =>
+    api<{ widget: WidgetIntegration }>(`/api/projects/${projectId}/widget`, { method: 'POST', body: JSON.stringify(body) }),
 
   billingCheckout: () =>
     api<{ token: string; redirect_url: string; client_key: string; order_id: string; amount: number; currency: string; midtrans_environment: 'sandbox' | 'production'; snap_js_url: string }>('/api/billing/checkout', { method: 'POST', body: JSON.stringify({}) }),

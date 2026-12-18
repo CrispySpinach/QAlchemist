@@ -63,6 +63,8 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      - name: Build SDK for workspace type resolution
+        run: npm run build --workspace @qalchemist/bug-report
       - name: Typecheck
         run: npm run typecheck --workspace @qalchemist/backend
       - name: Migrate test database
