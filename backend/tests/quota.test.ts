@@ -42,6 +42,8 @@ beforeAll(async () => {
   await query('DELETE FROM ai_analyses');
   await query('DELETE FROM bug_reports');
   await query('DELETE FROM projects');
+  await query('DELETE FROM payment_webhook_events');
+  await query('DELETE FROM payment_transactions');
   await query('DELETE FROM subscriptions');
   await query("DELETE FROM users WHERE email LIKE '%@quota-test.local'");
 

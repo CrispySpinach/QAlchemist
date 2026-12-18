@@ -42,6 +42,8 @@ function upload(cookie: string, reportId: string, filename: string, buffer: Buff
 beforeAll(async () => {
   await query('DELETE FROM ai_usage_records');
   await query('DELETE FROM ai_analyses');
+  await query('DELETE FROM payment_webhook_events');
+  await query('DELETE FROM payment_transactions');
   await query('DELETE FROM subscriptions');
   await query('DELETE FROM evidence_files');
   await query('DELETE FROM bug_reports');

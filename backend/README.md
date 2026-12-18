@@ -59,6 +59,16 @@ Frontend redirect / Snap `onSuccess` never grants entitlement. The webhook endpo
 
 Local webhook testing: expose the backend with `npx localtunnel --port 3000` (or ngrok) and set the HTTPS URL as the payment notification URL in the Midtrans Sandbox dashboard (Settings → Configuration), e.g. `https://<tunnel>/api/webhooks/payment`.
 
+If a sandbox payment is already settled but its webhook was missed (for example, the backend had no public tunnel), reconcile it from the authoritative Midtrans status via the same verified webhook path:
+
+```bash
+npm run billing:sync --workspace @qalchemist/backend -- <order_id>
+```
+
+The command is idempotent: an already-processed order returns `{"outcome":"duplicate"}` without extending Premium again.
+
+The local PostgreSQL container must be running for login and billing (`docker start qalchemist-pg`; it is configured with `--restart unless-stopped`).
+
 ## Tests
 
-`npm test` requires a local PostgreSQL matching `tests/setup.ts` (`postgres://postgres:***@localhost:5432/qalchemist`). The quota suite (`tests/quota.test.ts`) covers the freemium limit, `QUOTA_EXCEEDED`, failed/invalid analyses not consuming quota, retry idempotency, concurrent requests, UTC period scoping, and expired-Premium fallback. The billing suite (`tests/billing.test.ts`) covers checkout pending/token, paid activation, non-paid statuses, invalid signature, amount mismatch, duplicate events, redirect-without-webhook, and expired-subscription fallback.
+`npm test` requires a local PostgreSQL matching `tests/setup.ts`. By default it uses the isolated `qalchemist_test` database (create it once and run `npm run migrate --workspace @qalchemist/backend` against it) so tests never wipe developer data in `qalchemist`; CI overrides `DATABASE_URL`. The quota suite (`tests/quota.test.ts`) covers the freemium limit, `QUOTA_EXCEEDED`, failed/invalid analyses not consuming quota, retry idempotency, concurrent requests, UTC period scoping, and expired-Premium fallback. The billing suite (`tests/billing.test.ts`) covers checkout pending/token, paid activation, non-paid statuses, invalid signature, amount mismatch, duplicate events, redirect-without-webhook, and expired-subscription fallback.
