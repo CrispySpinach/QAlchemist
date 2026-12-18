@@ -4,19 +4,11 @@ import { query, withTransaction } from '../../database/db.js';
 import { authenticate } from '../../middleware/auth.js';
 import { AppError } from '../../middleware/errors.js';
 import { z } from 'zod';
-import multer from 'multer';
-import { loadConfig } from '../../config/env.js';
+import { createEvidenceUpload } from '../evidence/evidence.upload.js';
+import { getEvidenceService } from '../evidence/evidence.service.js';
+import type { IncomingEvidenceFile, ValidatedEvidenceFile } from '../evidence/evidence.validator.js';
 
-const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: loadConfig().IMAGE_MAX_BYTES, files: 1 },
-  fileFilter: (_req, file, cb) => {
-    if (imageTypes.has(file.mimetype)) cb(null, true);
-    else cb(new AppError(415, 'UNSUPPORTED_FILE_TYPE', 'Only PNG, JPEG, or WebP screenshots are allowed'));
-  },
-});
+const upload = createEvidenceUpload({ allowLogs: false, maxFiles: 1 });
 
 export const widgetRouter = Router();
 
@@ -152,27 +144,38 @@ widgetRouter.post('/public/widget/reports', upload.single('screenshot'), async (
     const filteredMetadata: Record<string, unknown> = {};
     for (const k of METADATA_KEYS) if (k in data.client_metadata) filteredMetadata[k] = data.client_metadata[k];
 
+    // Validate the optional screenshot before creating any database rows.
+    const screenshot = req.file;
+    let validatedScreenshot: ValidatedEvidenceFile[] = [];
+    if (screenshot) {
+      const incoming: IncomingEvidenceFile = {
+        originalname: screenshot.originalname,
+        mimetype: screenshot.mimetype,
+        buffer: screenshot.buffer,
+        size: screenshot.size,
+      };
+      validatedScreenshot = getEvidenceService().validateFiles([incoming]);
+    }
+
     const report = await withTransaction(async (client) => {
-      const inserted = await client.query(
+      const inserted = await client.query<{ id: string }>(
         `INSERT INTO bug_reports (project_id, widget_integration_id, source_type, title, description, client_metadata)
          VALUES ($1, $2, 'widget', $3, $4, $5::jsonb) RETURNING id`,
         [integ.project_id, integ.id, data.title, data.description, JSON.stringify(filteredMetadata)],
       );
-      const screenshot = req.file;
-      if (screenshot) {
-        const { mkdir, writeFile } = await import('node:fs/promises');
-        const path = await import('node:path');
-        const dir = path.resolve(loadConfig().UPLOAD_DIR, String(inserted.rows[0].id));
-        await mkdir(dir, { recursive: true });
-        const storagePath = path.join(dir, `${crypto.randomUUID()}${path.extname(screenshot.originalname || '.png').toLowerCase() || '.png'}`);
-        await writeFile(storagePath, screenshot.buffer);
-        await client.query(
-          `INSERT INTO evidence_files (bug_report_id, file_name, mime_type, file_size, storage_path) VALUES ($1, $2, $3, $4, $5)`,
-          [inserted.rows[0].id, 'screenshot' + (path.extname(screenshot.originalname || '.png').toLowerCase() || '.png'), screenshot.mimetype, screenshot.size, storagePath],
-        );
-      }
       return inserted.rows[0].id;
     });
+
+    if (validatedScreenshot.length > 0) {
+      try {
+        await getEvidenceService().storeValidatedFiles(report, validatedScreenshot);
+      } catch (error) {
+        // The report exists but its attachment failed: remove the orphan report so the
+        // submission is atomic from the caller's point of view.
+        await query('DELETE FROM bug_reports WHERE id = $1', [report]).catch(() => undefined);
+        throw error;
+      }
+    }
 
     res.status(201).json({ id: report, status: 'received' });
   } catch (e) {

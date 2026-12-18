@@ -2,10 +2,7 @@ import { pool, query, withTransaction, type Queryable } from '../../database/db.
 import { AppError } from '../../middleware/errors.js';
 import { loadConfig } from '../../config/env.js';
 import { AnalysisService } from './analysis.service.js';
-import { ProviderRegistry } from './provider-registry.js';
-import { ModelRouter } from './model-router.js';
-import { GeminiProvider } from '../../integrations/llm-provider/gemini.provider.js';
-import { FakeProvider } from '../../integrations/llm-provider/fake.provider.js';
+import { createAIAnalysisRuntime } from './runtime.js';
 import { LLMProviderError } from '../../integrations/llm-provider/types.js';
 import type { AnalysisInput, AnalysisResult, LLMProvider } from '../../integrations/llm-provider/types.js';
 import { reserveQuotaOrThrow, chargeQuota } from '../plans-usage/quota.service.js';
@@ -36,18 +33,20 @@ async function loadReportContext(reportId: string, userId: string): Promise<Repo
   );
   if (!report.rows[0]) throw new AppError(404, 'REPORT_NOT_FOUND', 'Bug report not found');
   const row = report.rows[0];
-  const evidenceRows = await query<{ mime_type: string; file_name: string; storage_path: string }>(
-    'SELECT mime_type, file_name, storage_path FROM evidence_files WHERE bug_report_id = $1 ORDER BY created_at',
+  const evidenceRows = await query<{ mime_type: string; file_name: string; storage_key: string; category: 'image' | 'log' }>(
+    'SELECT mime_type, file_name, storage_key, category FROM evidence_files WHERE bug_report_id = $1 ORDER BY created_at',
     [reportId],
   );
-  const { readFile } = await import('node:fs/promises');
-  const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+  const { getStorageProvider } = await import('../evidence/storage/index.js');
+  const storage = getStorageProvider();
   const evidence: ReportContext['evidence'] = [];
   for (const e of evidenceRows.rows) {
     try {
-      const data = (await readFile(e.storage_path)).toString('base64');
-      evidence.push({ kind: imageTypes.has(e.mime_type) ? 'image' : 'log', mimeType: e.mime_type, data, fileName: e.file_name });
-    } catch { /* missing file is skipped; report text is still analyzable */ }
+      const object = await storage.getObject({ key: e.storage_key });
+      if (!object) continue;
+      const data = object.data.toString('base64');
+      evidence.push({ kind: e.category === 'image' ? 'image' : 'log', mimeType: e.mime_type, data, fileName: e.file_name });
+    } catch { /* missing/unreadable file is skipped; report text is still analyzable */ }
   }
   return {
     reportId, title: row.title, description: row.description,
@@ -65,12 +64,6 @@ function toAnalysisInput(ctx: ReportContext): AnalysisInput {
   };
 }
 
-function buildProvider(): LLMProvider {
-  const config = loadConfig();
-  if (config.AI_PROVIDER === 'fake') return new FakeProvider();
-  return new GeminiProvider({ apiKey: config.GEMINI_API_KEY, defaultModel: config.GEMINI_FREEMIUM_MODEL, timeoutMs: config.AI_REQUEST_TIMEOUT_MS });
-}
-
 /**
  * Analyze orchestration with quota guard and idempotency.
  *
@@ -82,9 +75,7 @@ function buildProvider(): LLMProvider {
  */
 export async function analyzeReport(userId: string, reportId: string, idempotencyKey: string, injectedProvider?: LLMProvider): Promise<AnalyzeOutcome> {
   const config = loadConfig();
-  const registry = new ProviderRegistry({ [config.AI_PROVIDER]: injectedProvider ?? buildProvider() });
-  const modelRouter = new ModelRouter({ provider: config.AI_PROVIDER, freemium: config.GEMINI_FREEMIUM_MODEL, premium: config.GEMINI_PREMIUM_MODEL });
-  const analysisService = new AnalysisService(registry.get(config.AI_PROVIDER), async () => undefined, undefined, config.AI_REQUEST_TIMEOUT_MS);
+  const { registry, modelRouter } = createAIAnalysisRuntime(config, injectedProvider);
 
   // Idempotency fast path: reuse the original analysis for the same key.
   const existing = await query<{ id: string; status: string; result: AnalysisResult | null }>(
@@ -99,23 +90,26 @@ export async function analyzeReport(userId: string, reportId: string, idempotenc
   const ctx = await loadReportContext(reportId, userId);
 
   const reservation = await reserveQuotaOrThrow(userId, async (client: Queryable, modelKey: string) => {
+    const plan = modelKey === 'premium' ? 'PREMIUM' : 'FREEMIUM';
+    const insertRoute = modelRouter.route(plan);
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO ai_analyses (bug_report_id, status, provider, model_key, idempotency_key)
        VALUES ($1, 'processing', $2, $3, $4) RETURNING id`,
-      [reportId, config.AI_PROVIDER, modelKey, idempotencyKey],
+      [reportId, insertRoute.provider, modelKey, idempotencyKey],
     );
     return { analysisId: inserted.rows[0].id, modelKey };
   });
 
   const { analysisId, periodStart } = reservation;
-  const { model } = modelRouter.route(reservation.entitlement.plan);
+  const route = modelRouter.route(reservation.entitlement.plan);
+  const analysisService = new AnalysisService(registry.get(route.provider), async () => undefined, route.model, config.AI_REQUEST_TIMEOUT_MS);
   const input = toAnalysisInput(ctx);
 
   try {
     const result = await analysisService.analyze(input);
     await withTransaction(async (client) => {
       await client.query(`UPDATE ai_analyses SET status = 'completed', result = $2, completed_at = now() WHERE id = $1`, [analysisId, result]);
-      await chargeQuota(userId, analysisId, periodStart, model, client);
+      await chargeQuota(userId, analysisId, periodStart, route.model, client);
     });
     return { analysisId, status: 'completed', result };
   } catch (error) {

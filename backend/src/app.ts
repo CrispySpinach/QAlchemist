@@ -12,11 +12,13 @@ import { analysisRouter } from './modules/ai-analysis/analysis.routes.js';
 import { plansUsageRouter } from './modules/plans-usage/plans-usage.routes.js';
 import { billingRouter } from './modules/billing/billing.routes.js';
 import { widgetRouter } from './modules/widget/widget.routes.js';
+import { initializeStorageProvider } from './modules/evidence/storage/index.js';
 import { authenticate, errorHandler } from './middleware/auth.js';
 import { AppError } from './middleware/errors.js';
 
 export function createApp() {
   const config = loadConfig();
+  initializeStorageProvider(config);
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
