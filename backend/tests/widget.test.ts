@@ -35,8 +35,8 @@ const submit = (key: string, payload: object, extra: Record<string, string> = {}
   request(app).post('/api/public/widget/reports')
     .set('x-qalchemist-key', key)
     .set('Content-Type', 'multipart/form-data')
-    .field('payload', JSON.stringify(payload))
-    .set(extra);
+    .set({ Origin: 'https://app.test', ...extra })
+    .field('payload', JSON.stringify(payload));
 
 describe('widget key management', () => {
   it('rotates a key (shown once) and defaults the integration to disabled', async () => {
@@ -58,7 +58,21 @@ describe('public widget submission', () => {
     expect(res.body.error.code).toBe('KEY_INVALID');
   });
 
+  it('rejects submission while the integration is disabled', async () => {
+    const res = await submit(projectKey, { title: 'T', description: 'D' });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('WIDGET_DISABLED');
+  });
+
+  it('rejects an enabled integration with an empty origin allowlist', async () => {
+    await query(`UPDATE widget_integrations SET enabled = true, allowed_domains = '[]'::jsonb WHERE project_id = $1`, [projectId]);
+    const res = await submit(projectKey, { title: 'T', description: 'D' });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('DOMAIN_NOT_ALLOWED');
+  });
+
   it('rejects submission when Premium is not active', async () => {
+    await query(`UPDATE widget_integrations SET allowed_domains = '["app.test"]'::jsonb WHERE project_id = $1`, [projectId]);
     const res = await submit(projectKey, { title: 'T', description: 'D' });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PREMIUM_REQUIRED');
@@ -82,6 +96,7 @@ describe('public widget submission', () => {
     const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
     const res = await request(app).post('/api/public/widget/reports')
       .set('x-qalchemist-key', projectKey)
+      .set('Origin', 'https://app.test')
       .field('payload', JSON.stringify({ title: 'With shot', description: 'See attachment' }))
       .attach('screenshot', png, 'shot.png');
     expect(res.status).toBe(201);

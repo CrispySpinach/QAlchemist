@@ -10,7 +10,7 @@ The API uses an HTTP-only `qalchemist_session` cookie. It does not place authent
 
 ## Evidence storage
 
-Evidence is stored through a provider-independent `ObjectStorageProvider`; the only adapter implemented is local filesystem storage (`STORAGE_PROVIDER=local`, root `UPLOAD_DIR`). Evidence is optional for every report. See `EVIDENCE.md` for the architecture, validation rules, upload/retrieval/deletion lifecycle, error codes, tests and the extension points for a future object-storage adapter.
+Evidence is stored through a provider-independent `ObjectStorageProvider`; adapters implemented are local filesystem storage (`STORAGE_PROVIDER=local`, root `UPLOAD_DIR`) and Cloudflare R2 (`STORAGE_PROVIDER=r2`, configured via `R2_*` env vars). Evidence is optional for every report. See `EVIDENCE.md` for the architecture, validation rules, upload/retrieval/deletion lifecycle, error codes, tests and R2 configuration.
 
 ## AI analysis provider configuration
 

@@ -1,14 +1,14 @@
 name: qalchemist
 
-# Local stack. backend/.env (copy of backend/.env.example) is required: it supplies
-# SESSION_SECRET, Midtrans keys, etc. The explicit values below override host-only
-# settings (DATABASE_URL host, CORS_ORIGIN, ...) for the compose network.
+# Deployment stack. Provide repo-root .env (copy .env.example) for the deploy
+# variables (NODE_ENV, POSTGRES_PASSWORD, CORS_ORIGIN, AI_PROVIDER, VITE_API_URL)
+# and backend/.env (copy backend/.env.example) for app secrets/config.
 services:
   db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-qalchemist}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qalchemist}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-qalchemist}
     volumes:
       - db_data:/var/lib/postgresql/data
@@ -26,12 +26,12 @@ services:
       - path: backend/.env
         required: true
     environment:
-      NODE_ENV: ${NODE_ENV:-development}   # 'production' sets Secure cookies - only behind HTTPS
+      # Fail-fast deployment settings: provide these via repo-root .env or the shell.
+      NODE_ENV: ${NODE_ENV:?set NODE_ENV}
       PORT: "3000"
-      DATABASE_URL: postgres://${POSTGRES_USER:-qalchemist}:${POSTGRES_PASSWORD:-qalchemist}@db:5432/${POSTGRES_DB:-qalchemist}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
-      AI_PROVIDER: ${AI_PROVIDER:-fake}   # 'gemini' needs GEMINI_API_KEY
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DATABASE_URL: postgres://${POSTGRES_USER:-qalchemist}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-qalchemist}
+      CORS_ORIGIN: ${CORS_ORIGIN:?set CORS_ORIGIN}
+      AI_PROVIDER: ${AI_PROVIDER:?set AI_PROVIDER}
     ports:
       - "3000:3000"
     volumes:
@@ -51,7 +51,8 @@ services:
       context: .
       target: frontend-serve
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
+        # Baked at build time; set to the public backend URL.
+        VITE_API_URL: ${VITE_API_URL:?set VITE_API_URL}
     ports:
       - "8080:80"
     depends_on:

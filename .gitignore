@@ -13,3 +13,5 @@ graphify-out/
 !CHANGELOG.md
 !EVIDENCE.md
 !DEPLOY_READINESS.md
+!.env.example
+.env

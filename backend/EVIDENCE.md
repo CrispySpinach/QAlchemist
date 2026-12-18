@@ -1,6 +1,6 @@
-# Evidence Module (Local Storage)
+# Evidence Module (Local + Cloudflare R2 Storage)
 
-Status: implemented with `LocalStorageProvider`. No cloud/object-storage SDK or R2/S3/Supabase integration exists in this phase.
+Status: implemented with `LocalStorageProvider` and `R2StorageProvider` (Cloudflare R2 via the S3-compatible API). Controllers, services and API contracts remain provider-independent.
 
 ## 1. Architecture
 
@@ -11,23 +11,26 @@ HTTP request
             ├─ EvidenceValidator (validation; no I/O)
             ├─ EvidenceRepository (PostgreSQL metadata)
             └─ ObjectStorageProvider (provider-independent interface)
-                 └─ LocalStorageProvider (all Node fs/path handling)
+                 ├─ LocalStorageProvider (all Node fs/path handling)
+                 └─ R2StorageProvider   (Cloudflare R2 / @aws-sdk/client-s3)
 ```
 
 | Responsibility | File | Notes |
 |---|---|---|
 | HTTP request/response | `evidence.controller.ts` | Thin controller; never touches fs or storage paths. |
-| Business rules / lifecycle | `evidence.service.ts` | Ownership checks, validation orchestration, server-generated keys, compensation on failure, retrieval/deletion. |
+| Business rules / lifecycle | `evidence.service.ts` | Ownership checks, validation orchestration, server-generated keys, compensation on failure, retrieval/deletion using metadata's `storage_provider`. |
 | Metadata persistence | `evidence.repository.ts` | Only SQL for evidence metadata; returns public metadata without storage keys. |
 | Storage contract + DTOs | `storage/object-storage.provider.ts` | `putObject`, `getObject`, `objectExists`, `deleteObject`; `StorageError`. |
 | Local adapter | `storage/local-storage.provider.ts` | Root confinement, atomic temp-write + rename, mode `0600` files / `0700` dirs, idempotent delete. |
-| Provider registration | `storage/index.ts` | `createStorageProvider` / `initializeStorageProvider` / `getStorageProvider`. |
+| R2 adapter | `storage/r2-storage.provider.ts` | S3-compatible R2 client, provider id `r2`, endpoint/bucket/credentials validation, idempotent delete, 404 → null/false. |
+| Provider registration | `storage/index.ts` | `createStorageProvider` (local/r2), initialization, and metadata-driven provider resolution for legacy records. |
 | Validation | `evidence.validator.ts` | Content sniffing, MIME/extension checks, size/count limits, filename sanitization. |
 | Multipart transport | `evidence.upload.ts` | Per-file streaming limit memory storage + declared-MIME early filter. |
 | Routes | `evidence.routes.ts` | Authenticated upload, download and delete routes. |
 
 Services and controllers depend only on `ObjectStorageProvider`. `node:fs` appears only in
-`storage/local-storage.provider.ts` (and the unrelated migration runner).
+`storage/local-storage.provider.ts` (and the unrelated migration runner); `@aws-sdk/client-s3`
+appears only in `storage/r2-storage.provider.ts`.
 
 ## 2. Configuration
 
@@ -35,17 +38,24 @@ Environment variables (`backend/src/config/env.ts`, documented in `backend/.env.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `STORAGE_PROVIDER` | `local` | Storage adapter selector. Only `local` is valid now. |
+| `STORAGE_PROVIDER` | `local` | Active adapter: `local` or `r2`. |
 | `UPLOAD_DIR` | `./storage/uploads` | Local storage root directory; not served statically. |
+| `R2_ACCOUNT_ID` | empty | Cloudflare account id (used to derive the endpoint when `R2_ENDPOINT` is empty). |
+| `R2_ACCESS_KEY_ID` | empty | R2 API token access key id (server-side only). |
+| `R2_SECRET_ACCESS_KEY` | empty | R2 API token secret (server-side only). |
+| `R2_BUCKET_NAME` | empty | R2 bucket for evidence objects. |
+| `R2_ENDPOINT` | empty | Optional full R2 S3 endpoint, e.g. `https://<account>.r2.cloudflarestorage.com`; defaults from account id. |
+| `R2_REGION` | `auto` | S3 signing region; R2 uses `auto`. |
 | `IMAGE_MAX_BYTES` | `10485760` (10 MB) | Maximum image evidence size. |
 | `LOG_MAX_BYTES` | `2097152` (2 MB) | Maximum log evidence size. |
 | `EVIDENCE_MAX_FILES` | `10` | Maximum files per upload request. |
 
-Startup validation happens through the Zod env schema and `LocalStorageProvider` constructor
-(non-empty directory, resolved path must not be the filesystem root). `createApp()` initializes
-the provider so misconfiguration fails fast. No Express static middleware serves `UPLOAD_DIR`,
-and `backend/storage/` is already ignored by `.gitignore`; temporary files are written beside
-the final object and removed on failure.
+Startup validation happens through the Zod env schema and provider constructors
+(non-empty directory, resolved path must not be filesystem root; R2 endpoint must be HTTPS,
+bucket and credentials required when `STORAGE_PROVIDER=r2`). `createApp()` initializes the
+active provider so misconfiguration fails fast. No Express static middleware serves `UPLOAD_DIR`,
+and `backend/storage/` is ignored by `.gitignore`; local temporary files are written beside
+the final object and removed on failure. R2 credentials never leave the backend process.
 
 ## 3. Upload lifecycle
 
@@ -130,22 +140,26 @@ Test files:
 
 `tests/setup.ts` forces `UPLOAD_DIR` to an OS temp directory so the suite never touches developer storage.
 
-## 9. Future Cloudflare R2 integration
+## 9. Cloudflare R2 integration (implemented)
 
-No API, controller, service or database contract change is needed to swap the adapter:
+`R2StorageProvider` implements `ObjectStorageProvider` with `providerId = 'r2'` using
+`@aws-sdk/client-s3` (the only module that imports the AWS SDK):
 
-1. Add provider-specific config fields under the existing Zod config schema and validate them at startup (keep credentials server-side only; never expose in shared contracts).
-2. Extend `STORAGE_PROVIDER` enum with the new provider name.
-3. Implement `ObjectStorageProvider` in `storage/r2-storage.provider.ts`: `providerId`, `putObject` (upload buffer + content type), `getObject` (return bytes or `null` when absent), `objectExists`, `deleteObject` (idempotent). Throw `StorageError` on provider failures.
-4. Add the case in `storage/index.ts` `createStorageProvider`.
-5. Ensure the production environment sets `STORAGE_PROVIDER` and its provider-specific credentials. No controller/service imports change; object keys are already provider-independent; metadata already records `storage_provider`.
-
-The current workflow is backend-proxied upload/retrieval: an R2 adapter can implement `putObject`/`getObject` directly behind this interface. If a future phase wants browser direct-to-R2 presigned uploads, that would be a separate API-contract extension; it must still generate keys server-side and verify actual object metadata after upload.
+- Config: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, optional `R2_ENDPOINT`, `R2_REGION=auto`.
+- Endpoint: uses `R2_ENDPOINT` when set, otherwise `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`; path-style S3 addressing with R2 checksum calculation set to `WHEN_REQUIRED`.
+- Operations: `PutObject`, `GetObject` (404/NoSuchKey → `null`), `HeadObject` (404 → `false`), `DeleteObject` (404 treated as idempotent success); provider failures are wrapped in `StorageError`.
+- Object keys are still generated server-side as `<reportId>/<evidenceId>.<ext>`; clients never choose keys or see bucket/endpoint details.
+- Metadata records `storage_provider = 'r2'` for new uploads. Retrieval/deletion resolve the provider from the row's `storage_provider`, so existing `local` rows remain readable through `LocalStorageProvider` when both are configured.
+- Switching `STORAGE_PROVIDER` from `local` to `r2` does **not** copy existing files; migrate old objects separately (or keep `UPLOAD_DIR` available) before removing local storage.
+- A live R2 probe (put/head/get/missing/delete/idempotent delete) succeeded against the configured bucket.
+- The API still proxies upload/retrieval through the backend. Direct browser-to-R2 presigned uploads would be a separate API-contract extension; server-side key generation and post-upload verification would still be required.
 
 ## 10. Limitations and open decisions
 
 - **Database access layer conflict:** the earlier API-contract task specifies stored-procedure-only runtime access, but the current repository and `AGENT.md` use direct TypeScript SQL (`database/db.ts`). No stored procedures or restricted runtime role exist. This module follows the existing repository convention (`evidence.repository.ts` uses `query()`), and the DB access layer was not silently converted. Full procedure-only migration remains a separate architectural decision affecting every backend module.
 - Uploads are buffered in memory per request (bounded by the streaming limits) before the provider writes them; there is no virus scanning beyond format/content validation.
+- R2 uploads/retrieval are backend-proxied; no browser presigned URL flow yet.
+- Existing local evidence objects are not automatically migrated to R2; provider resolution keeps `local` rows readable while local storage remains available.
 - Public widget evidence remains Premium/allowlist-gated by the existing widget endpoint; no v1 `/v1/reports` contract was implemented in this task.
 - No frontend download/delete controls were added; existing upload/detail display remains compatible.
 - Log format detection is UTF-8/JSON content validation; it does not parse structured log frameworks.

@@ -22,6 +22,15 @@ beforeAll(async () => {
   await query('DELETE FROM projects');
   await query("DELETE FROM users WHERE email LIKE '%@sdk-e2e.local'");
 
+  // Node fetch does not send a browser Origin header; add one so the widget origin
+  // allowlist can be exercised by the real SDK call.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    if (!headers.has('Origin')) headers.set('Origin', 'https://app.test');
+    return realFetch(input, { ...init, headers });
+  }) as typeof fetch;
+
   server = app.listen(0);
   await once(server, 'listening');
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -32,6 +41,7 @@ beforeAll(async () => {
   userId = reg.body.user.id;
   projectId = (await request(app).post('/api/projects').set('Cookie', cookie).send({ name: 'SDK E2E' })).body.project.id;
   projectKey = (await request(app).post(`/api/projects/${projectId}/widget/rotate-key`).set('Cookie', cookie).send()).body.project_key;
+  await query(`UPDATE widget_integrations SET enabled = true, allowed_domains = '["app.test"]'::jsonb WHERE project_id = $1`, [projectId]);
 });
 
 afterAll(async () => {
@@ -40,6 +50,14 @@ afterAll(async () => {
 });
 
 describe('SDK submitReport against the real backend', () => {
+  it('rejects a disabled widget integration', async () => {
+    await query(`UPDATE widget_integrations SET enabled = false WHERE project_id = $1`, [projectId]);
+    await expect(
+      submitReport({ projectKey, apiBaseUrl: baseUrl }, { title: '', description: 'Crash', screenshot: null }),
+    ).rejects.toThrow('Widget integration is disabled');
+    await query(`UPDATE widget_integrations SET enabled = true WHERE project_id = $1`, [projectId]);
+  });
+
   it('surfaces the backend error when the project lacks Premium', async () => {
     await expect(
       submitReport({ projectKey, apiBaseUrl: baseUrl }, { title: '', description: 'Crash', screenshot: null }),

@@ -4,7 +4,15 @@ Date: 2026-12-18 · Branch: `feat/api-contract` · Scope: backend, frontend, SDK
 
 ## Verdict
 
-**Not ready to deploy to production as-is.** The application logic is testable and the automated gates pass locally, but the container build is broken, the Compose production defaults silently downgrade runtime settings, and the widget configuration/security path is incomplete. Fix the blockers below first. If the earlier stored-procedure-only / `/v1` contract is still a requirement, those are separate major gaps.
+**Core deployment blockers are fixed; not yet production-ready until the remaining operational items and environment configuration are completed.** Original blockers B1–B4 are remediated (see Remediation status below). If the earlier stored-procedure-only / `/v1` contract is still a requirement, those remain separate major gaps.
+
+## Remediation status
+
+- **B1 Docker build — fixed:** `Dockerfile` now builds `@qalchemist/bug-report` before backend; CI backend job builds SDK first; `docker build --target backend` and `--target frontend-serve` both exit 0.
+- **B2 Compose dev/fake overrides — fixed:** dev/fake defaults removed; `compose.yaml` now fails fast when `NODE_ENV`, `POSTGRES_PASSWORD`, `CORS_ORIGIN`, `AI_PROVIDER`, or `VITE_API_URL` are missing; root `.env.example` documents the deploy variables; `backend/.env` still supplies app secrets.
+- **B3 Widget gaps — fixed:** disabled integrations and empty/unknown origin allowlists are rejected (`WIDGET_DISABLED` / `DOMAIN_NOT_ALLOWED`); dashboard Billing page now has project selector, rotate-key/show-once, domain allowlist textarea, enable toggle, and save; backend/SDK tests updated (111 backend tests pass).
+- **B4 Release state:** user committed prior work (`654a0a2`); the current fixes are still uncommitted in the working tree and must be committed/pushed before deploy. Published npm `0.1.0` remains immutable; bump to `0.1.1` if SDK changes should ship.
+- **B5 stored procedures / B6 `/v1` contract:** not addressed (conditional architecture decisions). Operational risks in section 3 still apply (synchronous AI analysis, static health check, in-memory rate limits, local fallback/storage migration, etc.).
 
 ## 1. Verified gates (actual command results)
 
@@ -86,7 +94,7 @@ Fix: provide a production env/compose profile with `NODE_ENV=production`, strong
 | `/health` ignores database/storage | `backend/src/app.ts:29` returns static `{status:'ok'}`; compose healthcheck `compose.yaml:42-43` | Compose reports healthy while DB is down; login then 500s (`AggregateError` observed). Add DB readiness probe. |
 | Rate limits are in-memory | `auth.routes.ts:7-17`, `widget.routes.ts:100-108` | Reset on restart, per-process only; single-instance assumption (comments acknowledge shortcut). Register endpoint has no limiter (`auth.routes.ts:20`). |
 | No graceful shutdown | `backend/src/server.ts:2` | SIGTERM drops in-flight requests; drain/close server and pool on deploy. |
-| Local storage only | `env.ts:9`, `evidence/storage/index.ts:8-19` | Single-instance/local volume only; multi-replica or object storage needs R2 adapter (documented in `backend/EVIDENCE.md`). |
+| Local storage only fallback | `env.ts:9`, `evidence/storage/index.ts` | Local storage remains available; Cloudflare R2 adapter is now implemented (`STORAGE_PROVIDER=r2`, `R2_*` env). Multi-replica deployments must use R2; switching providers does not auto-migrate existing local objects. |
 | Migrations run at every app start | `Dockerfile:14`, `migrate.ts:8-17` | Non-locking check can race with multiple replicas; prefer a separate migration job and one app starter. |
 | No TLS/reverse-proxy config | `frontend/nginx.conf:2-8` (port 80 only); `auth.controller.ts:10` Secure cookies in production | Need HTTPS terminator; otherwise login cookies fail. Midtrans notification URL must be public HTTPS. |
 | Midtrans production config | local `.env` is `sandbox`/`false`; `env.ts:25-32`; README documents Signature Secret Key | Set production credentials/mode, signature key, price, and notification URL before launch; local webhook misses need `billing:sync`. |
@@ -118,7 +126,7 @@ Fix: provide a production env/compose profile with `NODE_ENV=production`, strong
 
 ## 6. Known limitations / decisions to accept
 
-- Single-instance local storage; no object storage (R2 intentionally not implemented).
+- Cloudflare R2 object storage adapter implemented; local storage remains available as fallback. Existing local objects are not migrated automatically when switching to R2.
 - No async AI worker; analysis is in-request and retry idempotency prevents re-running the same report from the UI.
 - No frontend widget management UI; backend endpoints exist.
 - SDK license `UNLICENSED`; ESM-only package; default API base must be overridden.

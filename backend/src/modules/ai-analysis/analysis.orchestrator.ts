@@ -33,16 +33,15 @@ async function loadReportContext(reportId: string, userId: string): Promise<Repo
   );
   if (!report.rows[0]) throw new AppError(404, 'REPORT_NOT_FOUND', 'Bug report not found');
   const row = report.rows[0];
-  const evidenceRows = await query<{ mime_type: string; file_name: string; storage_key: string; category: 'image' | 'log' }>(
-    'SELECT mime_type, file_name, storage_key, category FROM evidence_files WHERE bug_report_id = $1 ORDER BY created_at',
+  const evidenceRows = await query<{ mime_type: string; file_name: string; storage_key: string; storage_provider: string; category: 'image' | 'log' }>(
+    'SELECT mime_type, file_name, storage_key, storage_provider, category FROM evidence_files WHERE bug_report_id = $1 ORDER BY created_at',
     [reportId],
   );
   const { getStorageProvider } = await import('../evidence/storage/index.js');
-  const storage = getStorageProvider();
   const evidence: ReportContext['evidence'] = [];
   for (const e of evidenceRows.rows) {
     try {
-      const object = await storage.getObject({ key: e.storage_key });
+      const object = await getStorageProvider(e.storage_provider).getObject({ key: e.storage_key });
       if (!object) continue;
       const data = object.data.toString('base64');
       evidence.push({ kind: e.category === 'image' ? 'image' : 'log', mimeType: e.mime_type, data, fileName: e.file_name });

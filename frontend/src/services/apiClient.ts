@@ -59,6 +59,7 @@ export interface PlanInfo {
   code: 'FREEMIUM' | 'PREMIUM'; display_name: string; quota_limit: number; quota_period: string; widget_enabled: boolean
   price_amount: number | null; currency: string | null; duration_days: number | null; price_configured: boolean
 }
+export interface WidgetIntegration { key_prefix: string; allowed_domains: string[]; enabled: boolean; created_at?: string; updated_at?: string }
 export interface IdempotencyHeaders { 'Idempotency-Key': string }
 
 export const apiClient = {
@@ -96,6 +97,13 @@ export const apiClient = {
 
   usage: () => api<Usage>('/api/usage'),
   plans: () => api<{ plans: PlanInfo[] }>('/api/plans'),
+
+  getWidget: (projectId: string) =>
+    api<{ widget: WidgetIntegration | null; premium: boolean }>(`/api/projects/${projectId}/widget`),
+  rotateWidgetKey: (projectId: string) =>
+    api<{ project_key: string; key_prefix: string; note: string }>(`/api/projects/${projectId}/widget/rotate-key`, { method: 'POST' }),
+  configureWidget: (projectId: string, body: { allowed_domains: string[]; enabled: boolean }) =>
+    api<{ widget: WidgetIntegration }>(`/api/projects/${projectId}/widget`, { method: 'POST', body: JSON.stringify(body) }),
 
   billingCheckout: () =>
     api<{ token: string; redirect_url: string; client_key: string; order_id: string; amount: number; currency: string; midtrans_environment: 'sandbox' | 'production'; snap_js_url: string }>('/api/billing/checkout', { method: 'POST', body: JSON.stringify({}) }),
