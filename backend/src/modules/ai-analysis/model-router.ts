@@ -1,5 +1,7 @@
 export interface AIModelConfig {
   provider: string;
+  /** Premium plan provider; falls back to `provider` when unset. */
+  premiumProvider?: string;
   freemium: string;
   premium: string;
 }
@@ -10,6 +12,9 @@ export class ModelRouter {
   route(entitlement: string): { provider: string; model: string } {
     const plan = entitlement.toUpperCase();
     if (plan !== 'FREEMIUM' && plan !== 'PREMIUM') throw new Error('AI_ENTITLEMENT_INVALID');
-    return { provider: this.config.provider, model: plan === 'PREMIUM' ? this.config.premium : this.config.freemium };
+    if (plan === 'PREMIUM') {
+      return { provider: this.config.premiumProvider || this.config.provider, model: this.config.premium };
+    }
+    return { provider: this.config.provider, model: this.config.freemium };
   }
 }

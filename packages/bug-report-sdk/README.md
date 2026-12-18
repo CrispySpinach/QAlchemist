@@ -71,4 +71,6 @@ npm run typecheck --workspace @qalchemist/bug-report
 npm test --workspace @qalchemist/bug-report        # vitest + jsdom
 ```
 
-`private: true` — not published to npm without an explicit decision.
+`npm publish` runs `prepublishOnly` (build + test) and publishes `dist/` + `README.md`
+as a public npm package under the `@qalchemist` scope. The scope must exist on npm and
+the publisher must be logged in (`npm login`) and a member of it.

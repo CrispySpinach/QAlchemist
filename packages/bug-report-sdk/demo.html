@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QAlchemist SDK demo</title>
+</head>
+<body>
+<h1>QAlchemist widget demo</h1>
+<p>Loads <code>./dist/index.js</code>. Append <code>?key=qa_wid_...</code> and optionally <code>&amp;api=http://localhost:3000</code>.</p>
+<script type="module">
+  import { createQAlchemistWidget } from './dist/index.js'
+
+  const params = new URLSearchParams(location.search)
+  createQAlchemistWidget({
+    projectKey: params.get('key') || 'qa_wid_demo_placeholder',
+    apiBaseUrl: params.get('api') || 'http://localhost:3000',
+  })
+</script>
+</body>
+</html>

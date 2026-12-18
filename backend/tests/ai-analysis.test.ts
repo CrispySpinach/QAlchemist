@@ -4,6 +4,8 @@ import { AnalysisService } from '../src/modules/ai-analysis/analysis.service.js'
 import { analysisResultSchema, normalizeAnalysisResult } from '../src/modules/ai-analysis/analysis.schema.js';
 import { ModelRouter } from '../src/modules/ai-analysis/model-router.js';
 import { ProviderRegistry } from '../src/modules/ai-analysis/provider-registry.js';
+import { createAIAnalysisRuntime } from '../src/modules/ai-analysis/runtime.js';
+import { loadConfig } from '../src/config/env.js';
 import type { AnalysisInput, LLMProvider } from '../src/integrations/llm-provider/types.js';
 
 const input: AnalysisInput = {
@@ -33,6 +35,27 @@ describe('AI analysis architecture', () => {
     const router = new ModelRouter({ provider: 'gemini', freemium: 'free-model', premium: 'paid-model' });
     expect(router.route('FREEMIUM')).toEqual({ provider: 'gemini', model: 'free-model' });
     expect(router.route('PREMIUM')).toEqual({ provider: 'gemini', model: 'paid-model' });
+  });
+
+  it('routes premium to a configured premium provider', () => {
+    const router = new ModelRouter({ provider: 'gemini', premiumProvider: 'inferhub', freemium: 'free-model', premium: 'ali/deepseek-v4.1-flash' });
+    expect(router.route('FREEMIUM')).toEqual({ provider: 'gemini', model: 'free-model' });
+    expect(router.route('PREMIUM')).toEqual({ provider: 'inferhub', model: 'ali/deepseek-v4.1-flash' });
+  });
+
+  it('wires gemini freemium + inferhub premium from env', () => {
+    const config = loadConfig({
+      ...process.env,
+      AI_PROVIDER: 'gemini',
+      AI_PREMIUM_PROVIDER: 'inferhub',
+      GEMINI_API_KEY: 'gemini-key',
+      INFERHUB_API_KEY: 'sk-airo-test',
+    });
+    const { registry, modelRouter } = createAIAnalysisRuntime(config);
+    expect(modelRouter.route('FREEMIUM')).toEqual({ provider: 'gemini', model: 'gemini-3.1-flash-lite' });
+    expect(modelRouter.route('PREMIUM')).toEqual({ provider: 'inferhub', model: 'ali/deepseek-v4.1-flash' });
+    expect(registry.get('gemini').name).toBe('gemini');
+    expect(registry.get('inferhub').name).toBe('inferhub');
   });
 
   it('rejects unknown providers from the registry', () => {

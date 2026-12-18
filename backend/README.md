@@ -8,9 +8,13 @@
 
 The API uses an HTTP-only `qalchemist_session` cookie. It does not place authentication tokens in localStorage.
 
+## Evidence storage
+
+Evidence is stored through a provider-independent `ObjectStorageProvider`; the only adapter implemented is local filesystem storage (`STORAGE_PROVIDER=local`, root `UPLOAD_DIR`). Evidence is optional for every report. See `EVIDENCE.md` for the architecture, validation rules, upload/retrieval/deletion lifecycle, error codes, tests and the extension points for a future object-storage adapter.
+
 ## AI analysis provider configuration
 
-Set `AI_PROVIDER=gemini` and provide `GEMINI_API_KEY` on the backend to enable the Gemini adapter. `GEMINI_FREEMIUM_MODEL` and `GEMINI_PREMIUM_MODEL` configure model selection; client-supplied model identifiers are not used. Provider output is validated against the internal Zod schema, and provider errors are normalized without returning upstream details. No report evidence is sent until an analysis request invokes the service.
+`AI_PROVIDER` selects the provider for Freemium analyses (`gemini`, `fake`, or `inferhub`); `AI_PREMIUM_PROVIDER` optionally selects a different provider for Premium analyses (empty = same as `AI_PROVIDER`). Gemini needs `GEMINI_API_KEY` with `GEMINI_FREEMIUM_MODEL` / `GEMINI_PREMIUM_MODEL`. InferHub uses its OpenAI-compatible endpoint (`INFERHUB_API_KEY`, `INFERHUB_BASE_URL` default `https://api.inferhub.dev/v1`, `INFERHUB_PREMIUM_MODEL` default `ali/deepseek-v4.1-flash`); images are sent as `image_url` data URLs and logs as text, so pick a model whose `/v1/models` `modality` includes `image` or the request fails with `unsupported_modality`. Client-supplied model identifiers are not used. Provider output is validated against the internal Zod schema, and provider errors are normalized without returning upstream details. No report evidence is sent until an analysis request invokes the service.
 
 `AI_PROVIDER=fake` registers a deterministic offline provider for tests and local development without a Gemini key; it is never used in production configuration.
 
