@@ -29,6 +29,10 @@ const schema = z.object({
   INFERHUB_BASE_URL: z.string().url().default('https://api.inferhub.dev/v1'),
   INFERHUB_PREMIUM_MODEL: z.string().default('ali/deepseek-v4.1-flash'),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  // GitHub repository browsing. Token is optional: public repos work without it,
+  // but unauthenticated requests are limited to 60/hour per IP.
+  GITHUB_TOKEN: z.string().default(''),
+  GITHUB_API_BASE_URL: z.string().url().default('https://api.github.com'),
   MIDTRANS_MODE: z.enum(['sandbox', 'production']).default('sandbox'),
   MIDTRANS_SERVER_KEY: z.string().default(''),
   MIDTRANS_CLIENT_KEY: z.string().default(''),

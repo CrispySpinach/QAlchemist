@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiClient, type Report } from '../../services/apiClient'
 import { Badge } from '../../components/dashboard/Badge'
+import { GitHubRepositoryPanel } from '../../components/dashboard/GitHubRepositoryPanel'
 import { Card, EmptyState, ErrorNote, Loading } from '../../components/dashboard/ui'
 
 const STATUSES = ['Open', 'In Progress', 'Resolved'] as const
@@ -52,6 +53,8 @@ export default function ProjectDetail() {
         <FilterGroup label="Status" options={['All', ...STATUSES] as StatusFilter[]} value={statusFilter} onChange={setStatusFilter} />
         <FilterGroup label="Source" options={['All', 'dashboard', 'widget'] as SourceFilter[]} value={sourceFilter} onChange={setSourceFilter} />
       </div>
+
+      {projectId && <GitHubRepositoryPanel projectId={projectId} />}
 
       {reports.length === 0 ? (
         <EmptyState

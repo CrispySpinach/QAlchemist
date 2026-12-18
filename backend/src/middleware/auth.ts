@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { AppError } from './errors.js';
+import { GitHubError } from '../integrations/github/github.client.js';
 import jwt from 'jsonwebtoken';
 import { loadConfig } from '../config/env.js';
 import { query } from '../database/db.js';
@@ -19,6 +20,7 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof AppError) return res.status(error.statusCode).json({ error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } });
+  if (error instanceof GitHubError) return res.status(error.status).json({ error: { code: error.code, message: error.message } });
   if (error instanceof ZodError) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: error.message } });
   if (error instanceof jwt.JsonWebTokenError) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Authentication required' } });
   if ((error as { name?: string })?.name === 'MulterError') {

@@ -1,3 +1,3 @@
-import { Router } from 'express'; import { authenticate } from '../../middleware/auth.js'; import { createProject, getProject, listProjects } from './projects.controller.js';
+import { Router } from 'express'; import { authenticate } from '../../middleware/auth.js'; import { createProject, getProject, listProjects } from './projects.controller.js'; import { getProjectGitHub, linkProjectGitHub, unlinkProjectGitHub } from '../github/github.controller.js';
 // Per-route auth (not router.use): avoids walling off later-mounted /api routes.
-export const projectRouter=Router(); projectRouter.get('/',authenticate,listProjects); projectRouter.post('/',authenticate,createProject); projectRouter.get('/:projectId',authenticate,getProject);
+export const projectRouter=Router(); projectRouter.get('/',authenticate,listProjects); projectRouter.post('/',authenticate,createProject); projectRouter.get('/:projectId/github',authenticate,getProjectGitHub); projectRouter.put('/:projectId/github',authenticate,linkProjectGitHub); projectRouter.delete('/:projectId/github',authenticate,unlinkProjectGitHub); projectRouter.get('/:projectId',authenticate,getProject);

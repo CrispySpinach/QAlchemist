@@ -83,6 +83,9 @@ export default function Projects() {
               <Card className="h-full transition-colors duration-150 hover-border-coal">
                 <p className="font-semibold text-coal">{project.name}</p>
                 <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-body">{project.description ?? 'No description'}</p>
+                {project.github_repository && (
+                  <p className="mt-2 truncate font-mono text-[11px] text-coral">GitHub · {project.github_repository}</p>
+                )}
                 <p className="mt-4 font-mono text-[11px] text-label">Created {new Date(project.created_at).toISOString().slice(0, 10)}</p>
               </Card>
             </Link>

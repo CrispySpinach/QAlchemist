@@ -34,7 +34,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 // Narrow the exact endpoints that exist in the backend today.
 export interface User { id: string; email: string }
-export interface Project { id: string; name: string; description: string | null; created_at: string }
+export interface Project { id: string; name: string; description: string | null; github_repository?: string | null; github_default_branch?: string | null; created_at: string }
+export interface GitHubRepositoryInfo { fullName: string; description: string | null; defaultBranch: string; htmlUrl: string; private: boolean }
+export interface GitHubBranch { name: string; protected: boolean; sha: string }
+export interface GitHubCommit { sha: string; shortSha: string; message: string; authorName: string; authorLogin: string | null; date: string | null; url: string }
+export interface ProjectGitHubData { repository: GitHubRepositoryInfo | null; branches: GitHubBranch[]; commits: GitHubCommit[]; selectedBranch: string | null }
 export interface Report {
   id: string; project_id: string; source_type: 'dashboard' | 'widget'; title: string; description: string
   expected_behavior: string | null; actual_behavior: string | null
@@ -74,6 +78,12 @@ export const apiClient = {
   createProject: (body: { name: string; description?: string }) =>
     api<{ project: Project }>('/api/projects', { method: 'POST', body: JSON.stringify(body) }),
   getProject: (id: string) => api<{ project: Project }>(`/api/projects/${id}`),
+  getProjectGitHub: (projectId: string, branch?: string) =>
+    api<ProjectGitHubData>(`/api/projects/${projectId}/github${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`),
+  linkProjectGitHub: (projectId: string, repository: string) =>
+    api<ProjectGitHubData>(`/api/projects/${projectId}/github`, { method: 'PUT', body: JSON.stringify({ repository }) }),
+  unlinkProjectGitHub: (projectId: string) =>
+    api<void>(`/api/projects/${projectId}/github`, { method: 'DELETE' }),
 
   listReports: (projectId: string) => api<{ reports: Report[] }>(`/api/projects/${projectId}/bug-reports`),
   createReport: (projectId: string, body: { title: string; description: string; expected_behavior?: string; actual_behavior?: string }) =>
