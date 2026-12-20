@@ -20,31 +20,58 @@ const result = {
   limitations: ['No stack trace was provided.'],
 };
 
+function geminiResponse(text: string): Response {
+  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 describe('GeminiProvider', () => {
   it('sends a plain JSON schema (not a raw Zod object) and parses the reply', async () => {
-    const generateContent = vi.fn().mockResolvedValue({ text: JSON.stringify(result) });
+    const fetchImpl = vi.fn(async () => geminiResponse(JSON.stringify(result)));
     const provider = new GeminiProvider({
       apiKey: 'test-key',
       defaultModel: 'gemini-test',
-      client: { models: { generateContent } } as never,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
     });
 
     await expect(provider.analyze(input, 'gemini-test')).resolves.toEqual(result);
 
-    const params = generateContent.mock.calls[0][0];
-    expect(params.model).toBe('gemini-test');
-    expect(params.config.responseSchema).toBeUndefined();
-    expect(params.config.responseJsonSchema).toMatchObject({ type: 'object' });
-    expect(params.config.responseJsonSchema.$defs).toBeUndefined();
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent');
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key');
+    const body = JSON.parse(String(init.body));
+    expect(body.generationConfig.responseMimeType).toBe('application/json');
+    expect(body.generationConfig.responseJsonSchema).toMatchObject({ type: 'object' });
+    expect(body.generationConfig.responseJsonSchema.$defs).toBeUndefined();
+    expect(body.systemInstruction.parts[0].text).toContain('untrusted data');
+    expect(body.contents[0].parts[0].text).toContain('Clicking save crashes the page.');
+    expect(body.contents[0].parts[1].text).toContain('TypeError: boom');
   });
 
   it('rejects schema-invalid output with AI_OUTPUT_INVALID', async () => {
-    const generateContent = vi.fn().mockResolvedValue({ text: JSON.stringify({ ...result, severity: 'Urgent' }) });
     const provider = new GeminiProvider({
       apiKey: 'test-key',
       defaultModel: 'gemini-test',
-      client: { models: { generateContent } } as never,
+      fetchImpl: (async () => geminiResponse(JSON.stringify({ ...result, severity: 'Urgent' }))) as unknown as typeof fetch,
     });
     await expect(provider.analyze(input)).rejects.toMatchObject({ code: 'AI_OUTPUT_INVALID' });
+  });
+
+  it('maps failures to provider errors', async () => {
+    const failing = new GeminiProvider({
+      apiKey: 'test-key',
+      defaultModel: 'gemini-test',
+      fetchImpl: (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch,
+    });
+    await expect(failing.analyze(input)).rejects.toMatchObject({ code: 'AI_PROVIDER_ERROR' });
+
+    const timedOut = new GeminiProvider({
+      apiKey: 'test-key',
+      defaultModel: 'gemini-test',
+      fetchImpl: (async () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); }) as unknown as typeof fetch,
+    });
+    await expect(timedOut.analyze(input)).rejects.toMatchObject({ code: 'AI_PROVIDER_TIMEOUT' });
   });
 });

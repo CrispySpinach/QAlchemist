@@ -17,13 +17,11 @@
   "private": "true",
   "devDependencies": {
     "@types/supertest": "^7.2.1",
-    "drizzle-kit": "^0.31.11",
     "supertest": "^7.3.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1193.0",
-    "@google/genai": "^1.52.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
