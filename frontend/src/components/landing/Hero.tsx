@@ -127,6 +127,16 @@ export function Hero() {
             </span>
           </div>
 
+          <div className="rise-in mt-6 max-w-xl" style={{ animationDelay: '210ms' }}>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-label mb-2">Install the bug-report widget</p>
+            <pre className="overflow-x-auto border border-night-line bg-night px-3.5 py-3 font-mono text-xs text-paper">
+              <code>
+                <span className="select-none text-coral" aria-hidden>$ </span>
+                npm install @qalchemist/bug-report
+              </code>
+            </pre>
+          </div>
+
           <dl
             className="rise-in mt-10 grid gap-6 border-t border-line pt-6 sm:grid-cols-2"
             style={{ animationDelay: '240ms' }}
