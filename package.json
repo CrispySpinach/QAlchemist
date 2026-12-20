@@ -8,14 +8,16 @@
   },
   "keywords": [],
   "type": "module",
-  "private": "true",
+  "private": true,
   "workspaces": [
     "frontend",
     "backend",
     "packages/bug-report-sdk"
   ],
+  "overrides": {
+    "esbuild": "0.28.2"
+  },
   "allowScripts": {
-    "esbuild@0.15.18": true,
     "esbuild@0.28.2": true,
     "protobufjs@7.6.6": true
   }
