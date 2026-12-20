@@ -4,6 +4,8 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().min(1),
+  // Comma-separated explicit allowlist, e.g. https://qalchemist.app,https://www.qalchemist.app
+  // Default is local Vite dev server; production must configure the real frontend origin(s).
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   SESSION_SECRET: z.string().min(32),
   STORAGE_PROVIDER: z.enum(['local', 'r2']).default('local'),

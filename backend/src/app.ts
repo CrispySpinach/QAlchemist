@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { loadConfig } from './config/env.js';
+import { normalizeOrigin, parseCorsOrigins } from './config/cors.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { me } from './modules/auth/auth.controller.js';
 import { projectRouter } from './modules/projects/projects.routes.js';
@@ -22,8 +23,25 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
-  app.use('/api/public', cors({ origin: true, credentials: false }));
+  const allowedOrigins = parseCorsOrigins(config.CORS_ORIGIN);
+  app.use(cors((req, callback) => {
+    // Public widget submissions are called from customers' own domains; their
+    // per-project origin allowlist is enforced inside the widget route.
+    if (req.path.startsWith('/api/public')) {
+      callback(null, { origin: true, credentials: false });
+      return;
+    }
+    const origin = req.headers.origin;
+    if (!origin) {
+      callback(null, { origin: true, credentials: true });
+      return;
+    }
+    const normalized = normalizeOrigin(origin);
+    callback(null, {
+      origin: normalized !== null && allowedOrigins.includes(normalized),
+      credentials: true,
+    });
+  }));
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -40,3 +58,8 @@ export function createApp() {
   app.use(errorHandler);
   return app;
 }
+
+// Vercel's Express preset detects this file as the entry and requires a default
+// exported Express app; local server.ts still calls createApp() explicitly.
+const app = createApp();
+export default app;
