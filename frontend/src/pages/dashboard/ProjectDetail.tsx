@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { apiClient, type Report } from '../../services/apiClient'
 import { Badge } from '../../components/dashboard/Badge'
 import { GitHubRepositoryPanel } from '../../components/dashboard/GitHubRepositoryPanel'
+import { ProjectKeyPanel } from '../../components/dashboard/ProjectKeyPanel'
 import { Card, EmptyState, ErrorNote, Loading } from '../../components/dashboard/ui'
 
 const STATUSES = ['Open', 'In Progress', 'Resolved'] as const
@@ -11,6 +12,8 @@ type SourceFilter = 'All' | 'dashboard' | 'widget'
 
 export default function ProjectDetail() {
   const { projectId } = useParams()
+  const location = useLocation()
+  const newProjectKey = (location.state as { newProjectKey?: string } | null)?.newProjectKey ?? null
   const [reports, setReports] = useState<Report[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
@@ -53,6 +56,8 @@ export default function ProjectDetail() {
         <FilterGroup label="Status" options={['All', ...STATUSES] as StatusFilter[]} value={statusFilter} onChange={setStatusFilter} />
         <FilterGroup label="Source" options={['All', 'dashboard', 'widget'] as SourceFilter[]} value={sourceFilter} onChange={setSourceFilter} />
       </div>
+
+      {projectId && <ProjectKeyPanel projectId={projectId} initialKey={newProjectKey} />}
 
       {projectId && <GitHubRepositoryPanel projectId={projectId} />}
 

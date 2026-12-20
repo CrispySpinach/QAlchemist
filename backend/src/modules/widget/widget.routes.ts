@@ -7,19 +7,13 @@ import { z } from 'zod';
 import { createEvidenceUpload } from '../evidence/evidence.upload.js';
 import { getEvidenceService } from '../evidence/evidence.service.js';
 import type { IncomingEvidenceFile, ValidatedEvidenceFile } from '../evidence/evidence.validator.js';
+import { generateProjectKey } from './widget.keys.js';
 
 const upload = createEvidenceUpload({ allowLogs: false, maxFiles: 1 });
 
 export const widgetRouter = Router();
 
 // --- Public key helpers ------------------------------------------------------
-
-const KEY_PREFIX_LEN = 12;
-
-function generateKey(): { key: string; hash: string; prefix: string } {
-  const key = `qa_wid_${crypto.randomBytes(24).toString('base64url')}`;
-  return { key, hash: crypto.createHash('sha256').update(key).digest('hex'), prefix: key.slice(0, KEY_PREFIX_LEN) };
-}
 
 function normalizeDomain(host: string): string {
   return host.toLowerCase().replace(/^https?:\/\//, '').replace(/:\d+$/, '').replace(/^www\./, '');
@@ -38,7 +32,7 @@ widgetRouter.post('/projects/:projectId/widget/rotate-key', authenticate, async 
     const owned = await query('SELECT id FROM projects WHERE id = $1 AND owner_user_id = $2', [String(req.params.projectId), req.user!.id]);
     if (!owned.rows[0]) throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
 
-    const { key, hash, prefix } = generateKey();
+    const { key, hash, prefix } = generateProjectKey();
     const existing = await query('SELECT id FROM widget_integrations WHERE project_id = $1', [String(req.params.projectId)]);
     if (existing.rows[0]) {
       await query('UPDATE widget_integrations SET public_key_hash = $2, key_prefix = $3, updated_at = now() WHERE id = $1', [existing.rows[0].id, hash, prefix]);

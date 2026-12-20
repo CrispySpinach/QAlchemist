@@ -76,7 +76,7 @@ export const apiClient = {
 
   listProjects: () => api<{ projects: Project[] }>('/api/projects'),
   createProject: (body: { name: string; description?: string }) =>
-    api<{ project: Project }>('/api/projects', { method: 'POST', body: JSON.stringify(body) }),
+    api<{ project: Project; project_key?: string; key_prefix?: string; note?: string }>('/api/projects', { method: 'POST', body: JSON.stringify(body) }),
   getProject: (id: string) => api<{ project: Project }>(`/api/projects/${id}`),
   getProjectGitHub: (projectId: string, branch?: string) =>
     api<ProjectGitHubData>(`/api/projects/${projectId}/github${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`),

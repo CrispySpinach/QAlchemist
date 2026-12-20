@@ -39,10 +39,22 @@ const submit = (key: string, payload: object, extra: Record<string, string> = {}
     .field('payload', JSON.stringify(payload));
 
 describe('widget key management', () => {
+  it('generates a project key automatically when the project is created', async () => {
+    const created = await request(app).post('/api/projects').set('Cookie', cookie).send({ name: 'Auto Key Project' });
+    expect(created.status).toBe(201);
+    expect(created.body.project_key).toMatch(/^qak_pub_/);
+    expect(created.body.key_prefix).toBe(created.body.project_key.slice(0, created.body.key_prefix.length));
+    const widget = await query(
+      'SELECT key_prefix, enabled, allowed_domains FROM widget_integrations WHERE project_id = $1',
+      [created.body.project.id],
+    );
+    expect(widget.rows[0]).toMatchObject({ key_prefix: created.body.key_prefix, enabled: false, allowed_domains: [] });
+  });
+
   it('rotates a key (shown once) and defaults the integration to disabled', async () => {
     const res = await request(app).post(`/api/projects/${projectId}/widget/rotate-key`).set('Cookie', cookie).send();
     expect(res.status).toBe(201);
-    expect(res.body.project_key).toMatch(/^qa_wid_/);
+    expect(res.body.project_key).toMatch(/^qak_pub_/);
     projectKey = res.body.project_key;
     const status = await request(app).get(`/api/projects/${projectId}/widget`).set('Cookie', cookie);
     expect(status.body.widget.enabled).toBe(false);
@@ -53,7 +65,7 @@ describe('widget key management', () => {
 
 describe('public widget submission', () => {
   it('rejects an unknown project key', async () => {
-    const res = await submit('qa_wid_bogus', { title: 'T', description: 'D' });
+    const res = await submit('qak_pub_bogus', { title: 'T', description: 'D' });
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('KEY_INVALID');
   });

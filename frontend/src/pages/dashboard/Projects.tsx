@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { apiClient, ApiError, type Project } from '../../services/apiClient'
 import { Button, Card, EmptyState, ErrorNote, Field, Input, Loading, Textarea } from '../../components/dashboard/ui'
 
 export default function Projects() {
+  const navigate = useNavigate()
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
@@ -30,11 +31,13 @@ export default function Projects() {
     setCreating(true)
     setError(null)
     try {
-      await apiClient.createProject({ name: name.trim(), description: description.trim() || undefined })
+      const created = await apiClient.createProject({ name: name.trim(), description: description.trim() || undefined })
       setName('')
       setDescription('')
       setShowForm(false)
-      await load()
+      navigate(`/dashboard/projects/${created.project.id}`, {
+        state: created.project_key ? { newProjectKey: created.project_key, newKeyPrefix: created.key_prefix } : null,
+      })
     } catch (err) {
       setError(err instanceof ApiError && err.code === 'VALIDATION_ERROR' ? new Error('Project name is required (max 150 chars)') : err)
     } finally {
