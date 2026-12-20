@@ -38,6 +38,7 @@ const STYLES = `
  */
 export function createQAlchemistWidget(config: WidgetConfig): WidgetHandle {
   if (!config.projectKey) throw new Error('createQAlchemistWidget: projectKey is required')
+  if (!config.apiBaseUrl?.trim()) throw new Error('createQAlchemistWidget: apiBaseUrl is required')
 
   const host = document.createElement('div')
   host.setAttribute('data-qalchemist-widget', '')

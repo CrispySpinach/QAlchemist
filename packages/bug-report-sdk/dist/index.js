@@ -1,5 +1,4 @@
 // src/api.ts
-var DEFAULT_BASE = "https://api.qalchemist.app";
 var REQUEST_TIMEOUT_MS = 15e3;
 function sanitizePageUrl(raw) {
   if (!raw) return "";
@@ -41,7 +40,8 @@ function buildPayload(input, metadata) {
   return form;
 }
 async function submitReport(config, input, metadata = collectMetadata()) {
-  const base = (config.apiBaseUrl || DEFAULT_BASE).replace(/\/$/, "");
+  const base = (config.apiBaseUrl ?? "").replace(/\/+$/, "");
+  if (!base) throw new Error("QAlchemist SDK: apiBaseUrl is required");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res;
@@ -106,6 +106,7 @@ var STYLES = `
 `;
 function createQAlchemistWidget(config) {
   if (!config.projectKey) throw new Error("createQAlchemistWidget: projectKey is required");
+  if (!config.apiBaseUrl?.trim()) throw new Error("createQAlchemistWidget: apiBaseUrl is required");
   const host = document.createElement("div");
   host.setAttribute("data-qalchemist-widget", "");
   const shadow = host.attachShadow({ mode: "closed" });

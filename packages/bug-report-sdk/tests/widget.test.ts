@@ -26,8 +26,9 @@ describe('widget lifecycle', () => {
     expect(host()).not.toBeNull()
   })
 
-  it('requires projectKey', () => {
-    expect(() => createQAlchemistWidget({ projectKey: '' })).toThrow('projectKey')
+  it('requires projectKey and apiBaseUrl', () => {
+    expect(() => createQAlchemistWidget({ projectKey: '', apiBaseUrl: 'https://api.test' })).toThrow('projectKey')
+    expect(() => createQAlchemistWidget({ projectKey: 'k', apiBaseUrl: '' })).toThrow('apiBaseUrl')
   })
 
   it('mount() is idempotent and does not duplicate the host', () => {
@@ -53,6 +54,12 @@ describe('widget lifecycle', () => {
 })
 
 describe('submission via public API', () => {
+  it('requires an explicit apiBaseUrl (no hardcoded backend default)', async () => {
+    const { submitReport } = await import('../src/api.js')
+    await expect(submitReport({ projectKey: 'k', apiBaseUrl: '' }, { title: '', description: 'x', screenshot: null }))
+      .rejects.toThrow('apiBaseUrl')
+  })
+
   it('sends the key header and multipart body to the public endpoint', async () => {
     const { submitReport } = await import('../src/api.js')
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'r1', status: 'received' }), { status: 201 }))

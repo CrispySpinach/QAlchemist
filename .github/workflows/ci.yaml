@@ -18,6 +18,8 @@ jobs:
     name: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api.example.com' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -104,4 +106,6 @@ jobs:
       - name: Build backend image
         run: docker build --target backend -t qalchemist-backend:ci .
       - name: Build frontend-serve image
-        run: docker build --target frontend-serve -t qalchemist-frontend:ci .
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api.example.com' }}
+        run: docker build --target frontend-serve --build-arg VITE_API_URL="$VITE_API_URL" -t qalchemist-frontend:ci .

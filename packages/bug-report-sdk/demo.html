@@ -6,14 +6,14 @@
 </head>
 <body>
 <h1>QAlchemist widget demo</h1>
-<p>Loads <code>./dist/index.js</code>. Append <code>?key=qa_wid_...</code> and optionally <code>&amp;api=http://localhost:3000</code>.</p>
+<p>Loads <code>./dist/index.js</code>. Append <code>?key=qak_pub_...</code> and <code>&amp;api=&lt;backend-url&gt;</code>.</p>
 <script type="module">
   import { createQAlchemistWidget } from './dist/index.js'
 
   const params = new URLSearchParams(location.search)
   createQAlchemistWidget({
-    projectKey: params.get('key') || 'qa_wid_demo_placeholder',
-    apiBaseUrl: params.get('api') || 'http://localhost:3000',
+    projectKey: params.get('key') || 'qak_pub_demo_placeholder',
+    apiBaseUrl: params.get('api') || '',
   })
 </script>
 </body>

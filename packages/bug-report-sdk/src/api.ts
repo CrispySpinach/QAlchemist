@@ -1,8 +1,8 @@
 export interface WidgetConfig {
   /** Public project key — identifies the project, NOT a secret. */
   projectKey: string
-  /** QAlchemist backend base URL, e.g. https://api.qalchemist.app */
-  apiBaseUrl?: string
+  /** QAlchemist backend base URL, configured by the host app (e.g. import.meta.env.VITE_QALCHEMIST_API_URL). */
+  apiBaseUrl: string
   /** Button label. Default "Report Bug". */
   buttonLabel?: string
 }
@@ -20,7 +20,6 @@ export interface ClientMetadata {
   viewport: string
 }
 
-const DEFAULT_BASE = 'https://api.qalchemist.app'
 const REQUEST_TIMEOUT_MS = 15_000
 
 export function sanitizePageUrl(raw: string): string {
@@ -81,7 +80,8 @@ export async function submitReport(
   input: SubmitInput,
   metadata: ClientMetadata = collectMetadata(),
 ): Promise<void> {
-  const base = (config.apiBaseUrl || DEFAULT_BASE).replace(/\/$/, '')
+  const base = (config.apiBaseUrl ?? '').replace(/\/+$/, '')
+  if (!base) throw new Error('QAlchemist SDK: apiBaseUrl is required')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   let res: Response

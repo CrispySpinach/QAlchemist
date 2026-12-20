@@ -1,8 +1,8 @@
 export interface WidgetConfig {
     /** Public project key — identifies the project, NOT a secret. */
     projectKey: string;
-    /** QAlchemist backend base URL, e.g. https://api.qalchemist.app */
-    apiBaseUrl?: string;
+    /** QAlchemist backend base URL, configured by the host app (e.g. import.meta.env.VITE_QALCHEMIST_API_URL). */
+    apiBaseUrl: string;
     /** Button label. Default "Report Bug". */
     buttonLabel?: string;
 }

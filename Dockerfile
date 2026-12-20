@@ -19,7 +19,7 @@ FROM node:26-alpine AS frontend
 WORKDIR /app
 COPY . .
 # Baked at build time: Vite inlines import.meta.env.
-ARG VITE_API_URL=http://localhost:3000
+ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 RUN npm ci && npm run build --workspace frontend
 

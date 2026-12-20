@@ -16,7 +16,7 @@ import { createQAlchemistWidget } from '@qalchemist/bug-report'
 
 const widget = createQAlchemistWidget({
   projectKey: import.meta.env.VITE_QALCHEMIST_PROJECT_KEY, // public key — NOT a secret
-  apiBaseUrl: import.meta.env.VITE_QALCHEMIST_API_URL,     // e.g. https://api.qalchemist.app
+  apiBaseUrl: import.meta.env.VITE_API_URL,                // e.g. https://api.qalchemist.app
 })
 
 // When your app unmounts:
@@ -30,7 +30,7 @@ widget.destroy()
 | Config field | Type | Default | Notes |
 |---|---|---|---|
 | `projectKey` | `string` | — (required) | Public project key from the QAlchemist dashboard (Billing & integrations → rotate key). Identifies the project; grants no read access. |
-| `apiBaseUrl` | `string` | `https://api.qalchemist.app` | Backend base URL. |
+| `apiBaseUrl` | `string` | — (required; no built-in default) | Backend base URL, e.g. from `import.meta.env.VITE_API_URL`. |
 | `buttonLabel` | `string` | `"Report Bug"` | Floating button text. |
 
 ### `WidgetHandle`

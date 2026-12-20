@@ -114,7 +114,7 @@ export function ProjectKeyPanel({ projectId, initialKey }: { projectId: string; 
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-label">Send reports from your app</p>
           <pre className="mt-1 overflow-x-auto border border-line bg-night px-3 py-2 font-mono text-[11px] text-paper">
-            {`createQAlchemistWidget({\n  projectKey: '${displayKey}',\n  apiBaseUrl: '<backend-url>',\n})`}
+            {`import { createQAlchemistWidget } from '@qalchemist/bug-report'\n\ncreateQAlchemistWidget({\n  projectKey: '${displayKey}',\n  apiBaseUrl: import.meta.env.VITE_API_URL,\n})`}
           </pre>
         </div>
       </div>

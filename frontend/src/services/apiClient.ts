@@ -1,6 +1,8 @@
 // Central API client. Cookies carry the session (httpOnly qalchemist_session);
 // no tokens in localStorage. 401 responses redirect to /login.
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+// VITE_API_URL is required at build time (see frontend/vite.config.ts); never hardcode the backend URL here.
+const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+if (!BASE) throw new Error('VITE_API_URL is not configured')
 
 export class ApiError extends Error {
   readonly status: number
