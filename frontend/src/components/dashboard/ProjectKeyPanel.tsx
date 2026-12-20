@@ -6,7 +6,6 @@ import { Button, Card, ErrorNote } from './ui'
 
 export function ProjectKeyPanel({ projectId, initialKey }: { projectId: string; initialKey?: string | null }) {
   const [widget, setWidget] = useState<WidgetIntegration | null>(null)
-  const [premium, setPremium] = useState(false)
   const [key, setKey] = useState<string | null>(initialKey ?? null)
   const [error, setError] = useState<unknown>(null)
   const [rotating, setRotating] = useState(false)
@@ -19,7 +18,6 @@ export function ProjectKeyPanel({ projectId, initialKey }: { projectId: string; 
       .then((data) => {
         if (cancelled) return
         setWidget(data.widget)
-        setPremium(data.premium)
       })
       .catch((err) => {
         if (!cancelled) setError(err)
@@ -93,12 +91,15 @@ export function ProjectKeyPanel({ projectId, initialKey }: { projectId: string; 
           </div>
         </div>
         {key ? (
-          <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.1em] text-coral">
-            Shown once — store it now; rotating invalidates this key.
+          <p className="mt-2 text-xs leading-relaxed text-coral">
+            <span className="font-semibold uppercase tracking-[0.08em]">Shown once:</span> the backend stores only a
+            SHA-256 hash, so save this key now — for example in your app&apos;s environment variables. If you rotate the
+            key, this key stops working immediately and a new one is shown only once.
           </p>
         ) : (
           <p className="mt-2 text-xs leading-relaxed text-label">
-            Full keys are only shown when generated. Rotate to create a new key for this existing project.
+            Only a hash and this prefix are stored, so the full key cannot be displayed again. Generate a new key to
+            replace the existing one; the previous key stops working immediately.
           </p>
         )}
       </div>
@@ -120,14 +121,14 @@ export function ProjectKeyPanel({ projectId, initialKey }: { projectId: string; 
 
       <p className="mt-4 text-xs leading-relaxed text-label">
         {widget?.enabled
-          ? 'Widget submissions are enabled for the configured domains.'
-          : 'Widget submissions stay disabled until you enable the widget and set allowed domains in '}
+          ? 'Widget submissions are enabled for the configured domains, so this key can be used by the SDK now.'
+          : 'This key identifies the project, but the public SDK endpoint will reject submissions until the widget is enabled, your app’s origin domain is in the allowed list, and the project owner has an active Premium subscription. Configure those in '}
         {!widget?.enabled && (
           <Link to="/dashboard/billing" className="landing-focus text-coral underline-offset-2 hover:underline">
             Billing &amp; integrations
           </Link>
         )}
-        {!widget?.enabled && (premium ? '.' : ' (requires an active Premium plan).')}
+        {!widget?.enabled && '.'}
       </p>
     </Card>
   )
