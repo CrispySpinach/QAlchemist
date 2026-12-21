@@ -210,7 +210,7 @@ function AnalysisView({ analysis }: { analysis: Analysis }) {
           )}
           {analysis.result.reproduction_steps.length > 0 && (
             <Section title="Reproduction steps" tone="fact">
-              {analysis.result.reproduction_steps.map((s, i) => <li key={i} className="text-body">{i + 1}. {s}</li>)}
+              {analysis.result.reproduction_steps.map((s, i) => <li key={i} className="text-body">{s}</li>)}
             </Section>
           )}
           {analysis.result.recommended_actions.length > 0 && (
